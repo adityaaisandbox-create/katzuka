@@ -1,16 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes('Can\'t reach database server') || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await ctx.params;
-    const pembelian = await prisma.pembelian.findUnique({
-      where: { id: Number(id) },
-      include: { items: true },
-    });
+    const pembelian = await withDbRetry(() =>
+      prisma.pembelian.findUnique({
+        where: { id: Number(id) },
+        include: { items: true },
+      })
+    );
 
     if (!pembelian) {
       return NextResponse.json({ error: 'Purchase not found' }, { status: 404 });
@@ -49,7 +74,9 @@ export async function PATCH(
     const body = await req.json();
     const { invoice_id, supplier, waktu, total, status, note, items } = body;
 
-    const existing = await prisma.pembelian.findUnique({ where: { id: Number(id) } });
+    const existing = await withDbRetry(() =>
+      prisma.pembelian.findUnique({ where: { id: Number(id) } })
+    );
     if (!existing) {
       return NextResponse.json({ error: 'Purchase not found' }, { status: 404 });
     }
@@ -62,25 +89,27 @@ export async function PATCH(
     if (status !== undefined) updates.status = status;
     if (note !== undefined) updates.note = note;
 
-    await prisma.$transaction(async (tx) => {
-      if (items && Array.isArray(items)) {
-        await tx.pembelianItem.deleteMany({ where: { pembelianId: Number(id) } });
-        updates.items = {
-          create: items.map((item: any) => ({
-            stockId: item.stock_id,
-            itemName: item.name,
-            qty: item.qty,
-            unitCost: item.unit_cost,
-            subtotal: item.subtotal || item.qty * item.unit_cost,
-          })),
-        };
-      }
+    await withDbRetry(() =>
+      prisma.$transaction(async (tx) => {
+        if (items && Array.isArray(items)) {
+          await tx.pembelianItem.deleteMany({ where: { pembelianId: Number(id) } });
+          updates.items = {
+            create: items.map((item: any) => ({
+              stockId: item.stock_id,
+              itemName: item.name,
+              qty: item.qty,
+              unitCost: item.unit_cost,
+              subtotal: item.subtotal || item.qty * item.unit_cost,
+            })),
+          };
+        }
 
-      await tx.pembelian.update({
-        where: { id: Number(id) },
-        data: updates,
-      });
-    });
+        await tx.pembelian.update({
+          where: { id: Number(id) },
+          data: updates,
+        });
+      })
+    );
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
@@ -99,15 +128,19 @@ export async function DELETE(
   try {
     const { id } = await ctx.params;
 
-    const existing = await prisma.pembelian.findUnique({ where: { id: Number(id) } });
+    const existing = await withDbRetry(() =>
+      prisma.pembelian.findUnique({ where: { id: Number(id) } })
+    );
     if (!existing) {
       return NextResponse.json({ error: 'Purchase not found' }, { status: 404 });
     }
 
-    await prisma.$transaction([
-      prisma.pembelianItem.deleteMany({ where: { pembelianId: Number(id) } }),
-      prisma.pembelian.delete({ where: { id: Number(id) } }),
-    ]);
+    await withDbRetry(() =>
+      prisma.$transaction([
+        prisma.pembelianItem.deleteMany({ where: { pembelianId: Number(id) } }),
+        prisma.pembelian.delete({ where: { id: Number(id) } }),
+      ])
+    );
 
     return NextResponse.json({ success: true });
   } catch (error) {

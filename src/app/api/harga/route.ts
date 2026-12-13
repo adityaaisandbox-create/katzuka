@@ -69,28 +69,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields: nama, harga' }, { status: 400 });
     }
 
-    const newHarga = await prisma.harga.create({
-      data: {
-        nama,
-        harga,
-        satuan: satuan || 'pcs',
-        isi: isi || 1,
-        tipe: tipe || 'stock',
-        category: category || 'produk',
-        isActive: true,
-        hargaStocks: stocks && Array.isArray(stocks)
-          ? {
-              create: stocks
-                .filter((s: any) => s.stock_id && s.qty > 0)
-                .map((s: any) => ({
-                  stockId: s.stock_id,
-                  qty: s.qty,
-                })),
-            }
-          : undefined,
-      },
-      include: { hargaStocks: { include: { stock: true } } },
-    });
+    const newHarga = await withDbRetry(() =>
+      prisma.harga.create({
+        data: {
+          nama,
+          harga,
+          satuan: satuan || 'pcs',
+          isi: isi || 1,
+          tipe: tipe || 'stock',
+          category: category || 'produk',
+          isActive: true,
+          hargaStocks: stocks && Array.isArray(stocks)
+            ? {
+                create: stocks
+                  .filter((s: any) => s.stock_id && s.qty > 0)
+                  .map((s: any) => ({
+                    stockId: s.stock_id,
+                    qty: s.qty,
+                  })),
+              }
+            : undefined,
+        },
+        include: { hargaStocks: { include: { stock: true } } },
+      })
+    );
 
     const hargaWithStocks = {
       ...newHarga,
@@ -122,7 +124,9 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required field: id' }, { status: 400 });
     }
 
-    const existing = await prisma.harga.findUnique({ where: { id: Number(id) } });
+    const existing = await withDbRetry(() =>
+      prisma.harga.findUnique({ where: { id: Number(id) } })
+    );
     if (!existing) {
       return NextResponse.json({ error: 'Price entry not found' }, { status: 404 });
     }
@@ -141,26 +145,28 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
 
-    const updatedHarga = await prisma.harga.update({
-      where: { id: Number(id) },
-      data: {
-        ...updates,
-        ...(stocks && Array.isArray(stocks)
-          ? {
-              hargaStocks: {
-                deleteMany: {},
-                create: stocks
-                  .filter((s: any) => s.stock_id && s.qty > 0)
-                  .map((s: any) => ({
-                    stockId: s.stock_id,
-                    qty: s.qty,
-                  })),
-              },
-            }
-          : {}),
-      },
-      include: { hargaStocks: { include: { stock: true } } },
-    });
+    const updatedHarga = await withDbRetry(() =>
+      prisma.harga.update({
+        where: { id: Number(id) },
+        data: {
+          ...updates,
+          ...(stocks && Array.isArray(stocks)
+            ? {
+                hargaStocks: {
+                  deleteMany: {},
+                  create: stocks
+                    .filter((s: any) => s.stock_id && s.qty > 0)
+                    .map((s: any) => ({
+                      stockId: s.stock_id,
+                      qty: s.qty,
+                    })),
+                },
+              }
+            : {}),
+        },
+        include: { hargaStocks: { include: { stock: true } } },
+      })
+    );
 
     const hargaWithStocks = {
       ...updatedHarga,

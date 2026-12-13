@@ -1,6 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes('Can\'t reach database server') || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
@@ -9,9 +32,11 @@ export async function GET(
     const { id } = await ctx.params;
     const stockId = Number(id);
 
-    const stock = await prisma.stock.findUnique({
-      where: { id: stockId },
-    });
+    const stock = await withDbRetry(() =>
+      prisma.stock.findUnique({
+        where: { id: stockId },
+      })
+    );
 
     if (!stock) {
       return NextResponse.json({ error: 'Stock item not found' }, { status: 404 });
@@ -34,7 +59,9 @@ export async function PATCH(
     const body = await req.json();
     const { name, category, type, unit, current_qty, min_qty, harga_beli, harga_jual, is_active } = body;
 
-    const existing = await prisma.stock.findUnique({ where: { id: stockId } });
+    const existing = await withDbRetry(() =>
+      prisma.stock.findUnique({ where: { id: stockId } })
+    );
     if (!existing) {
       return NextResponse.json({ error: 'Stock item not found' }, { status: 404 });
     }
@@ -50,10 +77,12 @@ export async function PATCH(
     if (harga_jual !== undefined) updates.hargaJual = harga_jual;
     if (is_active !== undefined) updates.isActive = is_active;
 
-    const updated = await prisma.stock.update({
-      where: { id: stockId },
-      data: updates,
-    });
+    const updated = await withDbRetry(() =>
+      prisma.stock.update({
+        where: { id: stockId },
+        data: updates,
+      })
+    );
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error: unknown) {
@@ -73,15 +102,19 @@ export async function DELETE(
     const { id } = await ctx.params;
     const stockId = Number(id);
 
-    const existing = await prisma.stock.findUnique({ where: { id: stockId } });
+    const existing = await withDbRetry(() =>
+      prisma.stock.findUnique({ where: { id: stockId } })
+    );
     if (!existing) {
       return NextResponse.json({ error: 'Stock item not found' }, { status: 404 });
     }
 
-    await prisma.stock.update({
-      where: { id: stockId },
-      data: { isActive: false },
-    });
+    await withDbRetry(() =>
+      prisma.stock.update({
+        where: { id: stockId },
+        data: { isActive: false },
+      })
+    );
 
     return NextResponse.json({ success: true });
   } catch (error) {
