@@ -10,7 +10,7 @@ type Harga = {
   satuan: string;
   isi: number;
   tipe: string;
-  is_active: number;
+  isActive: number;
 };
 
 type Stock = {
@@ -21,7 +21,7 @@ type Stock = {
   unit: string;
   current_qty: number;
   initial_qty: number;
-  is_active: number;
+  isActive: number;
 };
 
 type Shift = {
