@@ -2,6 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createTransaksi, updateTransaksi, deleteTransaksi } from '@/lib/actions/stock';
 import { prisma } from '@/lib/prisma';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes('Can\'t reach database server') || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -16,18 +39,22 @@ export async function GET(req: NextRequest) {
     } else {
       // Default: current active shift
       const today = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Jakarta' }).split(',')[0];
-      const currentShift = await prisma.shift.findFirst({
-        where: { shiftDate: today, status: 'open' },
-        orderBy: { shiftNumber: 'desc' },
-      });
+      const currentShift = await withDbRetry(() =>
+        prisma.shift.findFirst({
+          where: { shiftDate: today, status: 'open' },
+          orderBy: { shiftNumber: 'desc' },
+        })
+      );
       if (currentShift) where.shiftId = currentShift.id;
     }
 
-    const transaksi = await prisma.transaksi.findMany({
-      where,
-      include: { items: true },
-      orderBy: { waktu: 'desc' },
-    });
+    const transaksi = await withDbRetry(() =>
+      prisma.transaksi.findMany({
+        where,
+        include: { items: true },
+        orderBy: { waktu: 'desc' },
+      })
+    );
 
     const result = transaksi.map((t) => ({
       id: t.id,
