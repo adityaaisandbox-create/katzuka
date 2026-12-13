@@ -58,20 +58,32 @@ export async function POST(req: NextRequest) {
 
     const total_cost = quantity * (unit_cost || 0);
 
-    const movement = await prisma.stockMovement.create({
-      data: {
-        stockId: stock_id,
-        movementType: movement_type,
-        quantity,
-        referenceType: reference_type,
-        referenceId: reference_id || null,
-        referenceNote: reference_note || null,
-        unitCost: unit_cost || 0,
-        totalCost: total_cost,
-      },
+    // Use transaction to ensure both movement and stock update succeed
+    const result = await prisma.$transaction(async (tx) => {
+      const movement = await tx.stockMovement.create({
+        data: {
+          stockId: stock_id,
+          movementType: movement_type,
+          quantity,
+          referenceType: reference_type,
+          referenceId: reference_id || null,
+          referenceNote: reference_note || null,
+          unitCost: unit_cost || 0,
+          totalCost: total_cost,
+        },
+      });
+
+      // Update stock currentQty
+      const qtyChange = movement_type === 'in' ? quantity : -quantity;
+      await tx.stock.update({
+        where: { id: stock_id },
+        data: { currentQty: { increment: qtyChange } },
+      });
+
+      return movement;
     });
 
-    return NextResponse.json({ id: movement.id }, { status: 201 });
+    return NextResponse.json({ id: result.id }, { status: 201 });
   } catch (error) {
     console.error('POST /api/stock/movement error:', error);
     return NextResponse.json({ error: 'Failed to create stock movement' }, { status: 500 });
