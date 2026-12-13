@@ -1,4 +1,6 @@
-# Lama Dev School Management Dashboard
+# Katzuka Dashboard
+
+Dashboard manajemen stok, shift, penjualan, dan pembelian untuk toko/gerai.
 
 ## Getting Started
 
@@ -16,11 +18,22 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Fitur Utama
 
-## Learn More
+- **Stock Management** — CRUD stok, harga, satuan (Dus besar/Dus kecil)
+- **Stock Movement** — Tracking masuk/keluar stok dengan tipe IN/OUT/ADJUSTMENT
+- **Shifts** — Manajemen shift karyawan
+- **Penjualan** — Transaksi penjualan dengan detail item
+- **Pembelian** — Transaksi pembelian dari supplier
+- **API** — REST API untuk semua fitur di atas
 
-To learn more about Next.js, take a look at the following resources:
+## Tech Stack
 
-- [Lama Dev Youtube Channel](https://youtube.com/lamadev) 
-- [Next.js](https://nextjs.org/learn)
+- Next.js 14 (App Router)
+- Prisma ORM + Neon PostgreSQL
+- Tailwind CSS
+- TypeScript
+
+## Deploy
+
+Project ini ter-deploy di Vercel: https://katzuka.vercel.app
