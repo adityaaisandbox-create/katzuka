@@ -2,18 +2,43 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { StockCategory, StockType } from '@prisma/client';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes('Can\'t reach database server') || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await ctx.params;
-    const transaksi = await prisma.transaksi.findUnique({
-      where: { id: Number(id) },
-      include: {
-        items: true,
-      },
-    });
+    const transaksi = await withDbRetry(() =>
+      prisma.transaksi.findUnique({
+        where: { id: Number(id) },
+        include: {
+          items: true,
+        },
+      })
+    );
 
     if (!transaksi) {
       return NextResponse.json({ error: 'Transaction not found' }, { status: 404 });
@@ -97,7 +122,8 @@ export async function PATCH(
     const newStatus = status || existing.status;
 
     if (oldStatus !== newStatus && newStatus === 'completed' && items && Array.isArray(items)) {
-      await prisma.$transaction(async (tx) => {
+      await withDbRetry(() =>
+        prisma.$transaction(async (tx) => {
         // Reverse old items first
         const oldItems = await tx.transaksiItem.findMany({ where: { transaksiId: transId } });
 
@@ -183,15 +209,18 @@ export async function PATCH(
     if (status !== undefined) updates.status = status;
 
     if (Object.keys(updates).length > 0) {
-      await prisma.transaksi.update({
-        where: { id: transId },
-        data: updates,
-      });
+      await withDbRetry(() =>
+        prisma.transaksi.update({
+          where: { id: transId },
+          data: updates,
+        })
+      );
     }
 
     // Update items if provided
     if (items && Array.isArray(items)) {
-      await prisma.$transaction(async (tx) => {
+      await withDbRetry(() =>
+        prisma.$transaction(async (tx) => {
         const oldItems = await tx.transaksiItem.findMany({ where: { transaksiId: transId } });
 
         for (const oldItem of oldItems) {
@@ -294,8 +323,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Cannot delete completed transaction without reversing stock first' }, { status: 400 });
     }
 
-    await prisma.$transaction(async (tx) => {
-      // Delete transaction items and reverse stock
+    await withDbRetry(() =>
+      prisma.$transaction(async (tx) => {
+        // Delete transaction items and reverse stock
       const items = await tx.transaksiItem.findMany({ where: { transaksiId: transId } });
 
       for (const item of items) {
