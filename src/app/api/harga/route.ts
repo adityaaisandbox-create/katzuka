@@ -1,21 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes('Can\'t reach database server') || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 export async function GET() {
   try {
-    const harga = await prisma.harga.findMany({
-      where: { isActive: true },
-      include: {
-        hargaStocks: {
-          include: {
-            stock: {
-              select: { name: true, unit: true, currentQty: true, type: true },
+    const harga = await withDbRetry(() =>
+      prisma.harga.findMany({
+        where: { isActive: true },
+        include: {
+          hargaStocks: {
+            include: {
+              stock: {
+                select: { name: true, unit: true, currentQty: true, type: true },
+              },
             },
           },
         },
-      },
-      orderBy: { nama: 'asc' },
-    });
+        orderBy: { nama: 'asc' },
+      })
+    );
 
     const hargaWithStocks = harga.map((h) => ({
       ...h,
