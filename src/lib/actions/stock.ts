@@ -2,6 +2,29 @@
 
 import { prisma } from '@/lib/prisma';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes("Can't reach database server") || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 // Optional revalidatePath for non-Next.js contexts (e.g., testing)
 const revalidatePath = (() => {
   // Check if we're in a Next.js context by checking for NEXT_RUNTIME env
@@ -125,7 +148,10 @@ export async function createTransaksi(data: CreateTransaksiData) {
   // Validate stock availability for 'stock' type items
   for (const item of data.items) {
     if (item.type === 'stock' && item.stockId) {
-      const stock = await prisma.stock.findUnique({ where: { id: item.stockId } });
+      const stockId = item.stockId;
+      const stock = await withDbRetry(() =>
+        prisma.stock.findUnique({ where: { id: stockId } })
+      );
       if (!stock) {
         throw new Error(`Stock item not found: ${item.itemName}`);
       }
@@ -135,7 +161,8 @@ export async function createTransaksi(data: CreateTransaksiData) {
     }
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     // Create transaksi
     const transaksi = await tx.transaksi.create({
       data: {
@@ -182,7 +209,8 @@ export async function createTransaksi(data: CreateTransaksiData) {
     }
 
     return transaksi;
-  });
+  }))
+;
 
   revalidatePath('/admin/list/penjualan');
   revalidatePath('/admin/list/stock-movement');
@@ -199,10 +227,12 @@ export async function updateTransaksi(
   id: number,
   data: Partial<CreateTransaksiData> & { status?: TransaksiStatus }
 ) {
-  const existing = await prisma.transaksi.findUnique({
-    where: { id },
-    include: { items: true },
-  });
+  const existing = await withDbRetry(() =>
+    prisma.transaksi.findUnique({
+      where: { id },
+      include: { items: true },
+    })
+  );
 
   if (!existing) {
     throw new Error('Transaksi not found');
@@ -216,7 +246,8 @@ export async function updateTransaksi(
   const shouldReverse = oldStatus === 'completed' && newStatus !== 'completed';
   const shouldCreate = oldStatus !== 'completed' && newStatus === 'completed';
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     // If items are being replaced, reverse old stock movements first
     if (data.items) {
       for (const item of existing.items) {
@@ -325,7 +356,8 @@ export async function updateTransaksi(
     }
 
     return transaksi;
-  });
+  }))
+;
 
   revalidatePath('/admin/list/penjualan');
   revalidatePath('/admin/list/stock-movement');
@@ -338,16 +370,19 @@ export async function updateTransaksi(
  * Delete transaksi and reverse stock movements if completed
  */
 export async function deleteTransaksi(id: number) {
-  const existing = await prisma.transaksi.findUnique({
-    where: { id },
-    include: { items: true },
-  });
+  const existing = await withDbRetry(() =>
+    prisma.transaksi.findUnique({
+      where: { id },
+      include: { items: true },
+    })
+  );
 
   if (!existing) {
     throw new Error('Transaksi not found');
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     // Reverse stock movements if completed
     if (existing.status === 'completed') {
       for (const item of existing.items) {
@@ -374,7 +409,8 @@ export async function deleteTransaksi(id: number) {
     
     // Delete transaksi
     await tx.transaksi.delete({ where: { id } });
-  });
+  }))
+;
 
   revalidatePath('/admin/list/penjualan');
   revalidatePath('/admin/list/stock-movement');
@@ -388,7 +424,8 @@ export async function deleteTransaksi(id: number) {
  * Replaces: trg_pembelian_items_after_insert trigger
  */
 export async function createPembelian(data: CreatePembelianData) {
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     const pembelian = await tx.pembelian.create({
       data: {
         invoiceId: data.invoiceId,
@@ -429,7 +466,8 @@ export async function createPembelian(data: CreatePembelianData) {
     }
 
     return pembelian;
-  });
+  }))
+;
 
   revalidatePath('/admin/list/pembelian');
   revalidatePath('/admin/list/stock-movement');
@@ -461,7 +499,8 @@ export async function updatePembelian(
   const shouldReverse = oldStatus === 'received' && newStatus !== 'received';
   const shouldCreate = oldStatus !== 'received' && newStatus === 'received';
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     // If items are being replaced, reverse old stock movements first
     if (data.items) {
       for (const item of existing.items) {
@@ -553,7 +592,8 @@ export async function updatePembelian(
     }
 
     return pembelian;
-  });
+  }))
+;
 
   revalidatePath('/admin/list/pembelian');
   revalidatePath('/admin/list/stock-movement');
@@ -566,16 +606,19 @@ export async function updatePembelian(
  * Delete pembelian and reverse stock movements if received
  */
 export async function deletePembelian(id: number) {
-  const existing = await prisma.pembelian.findUnique({
-    where: { id },
-    include: { items: true },
-  });
+  const existing = await withDbRetry(() =>
+    prisma.pembelian.findUnique({
+      where: { id },
+      include: { items: true },
+    })
+  );
 
   if (!existing) {
     throw new Error('Pembelian not found');
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     if (existing.status === 'received') {
       for (const item of existing.items) {
         await handleStockMovement(
@@ -596,7 +639,8 @@ export async function deletePembelian(id: number) {
 
     await tx.pembelianItem.deleteMany({ where: { pembelianId: id } });
     await tx.pembelian.delete({ where: { id } });
-  });
+  }))
+;
 
   revalidatePath('/admin/list/pembelian');
   revalidatePath('/admin/list/stock-movement');
@@ -618,7 +662,8 @@ export async function createStockMovement(data: CreateStockMovementData) {
     throw new Error(`Stok tidak cukup: tersedia ${stock.currentQty}, butuh ${data.quantity}`);
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     await handleStockMovement(
       tx,
       data.stockId,
@@ -646,7 +691,8 @@ export async function createStockMovement(data: CreateStockMovementData) {
     });
 
     return movement;
-  });
+  }))
+;
 
   revalidatePath('/admin/list/stock-movement');
   revalidatePath('/admin/list/produk');
@@ -659,12 +705,15 @@ export async function createStockMovement(data: CreateStockMovementData) {
  * Replaces: trg_stock_movement_after_delete trigger
  */
 export async function deleteStockMovement(id: number) {
-  const existing = await prisma.stockMovement.findUnique({ where: { id } });
+  const existing = await withDbRetry(() =>
+    prisma.stockMovement.findUnique({ where: { id } })
+  );
   if (!existing) {
     throw new Error('Stock movement not found');
   }
 
-  await prisma.$transaction(async (tx) => {
+  await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
     // Reverse stock.currentQty
     await tx.stock.update({
       where: { id: existing.stockId },
@@ -678,7 +727,8 @@ export async function deleteStockMovement(id: number) {
 
     // Delete stock_movement
     await tx.stockMovement.delete({ where: { id } });
-  });
+  }))
+;
 
   revalidatePath('/admin/list/stock-movement');
   revalidatePath('/admin/list/produk');

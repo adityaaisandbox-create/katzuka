@@ -42,6 +42,19 @@ export function useStockMovement(intervalMs = 30000) {
       const json = await res.json();
       const normalized = (json.data || []).map((item: any) => ({
         ...item,
+        // Map camelCase API fields to snake_case expected by component
+        stock_id: item.stockId,
+        movement_type: item.movementType,
+        reference_type: item.referenceType,
+        reference_id: item.referenceId,
+        reference_note: item.referenceNote,
+        unit_cost: item.unitCost,
+        total_cost: item.totalCost,
+        created_by: item.createdBy,
+        stock_name: item.stock?.name,
+        category: item.stock?.category,
+        type: item.stock?.type,
+        unit: item.stock?.unit,
         waktu: normalizeWaktu(item.waktu),
       }));
       setData(normalized);

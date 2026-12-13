@@ -36,13 +36,34 @@ const columns = [
     accessor: "nama",
   },
   {
-    header: "Harga & Satuan",
+    header: "Kategori",
+    accessor: "category",
+    className: "hidden md:table-cell",
+  },
+  {
+    header: "Harga",
     accessor: "harga",
+    className: "hidden md:table-cell",
+  },
+  {
+    header: "Satuan",
+    accessor: "satuan",
+    className: "hidden lg:table-cell",
+  },
+  {
+    header: "Isi",
+    accessor: "isi",
+    className: "hidden lg:table-cell",
   },
   {
     header: "Stok Terkait",
     accessor: "stock_name",
-    className: "hidden md:table-cell",
+    className: "hidden lg:table-cell",
+  },
+  {
+    header: "Status Stok",
+    accessor: "stock_status",
+    className: "hidden xl:table-cell",
   },
   {
     header: "Status",
