@@ -117,7 +117,7 @@ export default function PosPage() {
       const stok = stockRes.data;
       const cariStok = (nama: string) => stok.find((s) => s.name === nama);
       const daftar: Produk[] = hargaRes.data
-        .filter((h) => h.is_active)
+        .filter((h) => h.isActive)
         .map((h) => {
           const namaStok = h.nama.startsWith("Donat") ? "Donat" : "Dimsum";
           const nonStock = h.tipe === "non-stock";
@@ -135,7 +135,7 @@ export default function PosPage() {
           };
         });
       setProduk(daftar);
-      setConsumables(stok.filter((s) => s.category === "consumable" && s.is_active));
+      setConsumables(stok.filter((s) => s.category === "consumable" && s.isActive));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat data");
     } finally {
