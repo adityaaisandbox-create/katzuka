@@ -1,6 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
+// Helper to retry database operations during Neon cold start
+async function withDbRetry<T>(fn: () => Promise<T>, retries = 3, delayMs = 2000): Promise<T> {
+  let lastError: Error;
+  for (let i = 0; i < retries; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Check if it's a connection error (Neon cold start)
+      if (lastError.message.includes('Can\'t reach database server') || 
+          lastError.message.includes('P1001') ||
+          lastError.message.includes('P1017')) {
+        if (i < retries - 1) {
+          await new Promise(r => setTimeout(r, delayMs * (i + 1))); // Exponential backoff
+          continue;
+        }
+      }
+      throw lastError;
+    }
+  }
+  throw lastError!;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -20,16 +43,18 @@ export async function GET(req: NextRequest) {
       if (endDate) where.waktu.lte = new Date(endDate);
     }
 
-    const movements = await prisma.stockMovement.findMany({
-      where,
-      include: {
-        stock: {
-          select: { name: true, category: true, type: true, unit: true },
+    const movements = await withDbRetry(() =>
+      prisma.stockMovement.findMany({
+        where,
+        include: {
+          stock: {
+            select: { name: true, category: true, type: true, unit: true },
+          },
         },
-      },
-      orderBy: { waktu: 'desc' },
-      take: limit,
-    });
+        orderBy: { waktu: 'desc' },
+        take: limit,
+      })
+    );
 
     return NextResponse.json({ data: movements });
   } catch (error) {
@@ -47,7 +72,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields: stock_id, movement_type, quantity, reference_type' }, { status: 400 });
     }
 
-    const stock = await prisma.stock.findUnique({ where: { id: stock_id } });
+    const stock = await withDbRetry(() =>
+      prisma.stock.findUnique({ where: { id: stock_id } })
+    );
     if (!stock) {
       return NextResponse.json({ error: 'Stock item not found' }, { status: 404 });
     }
@@ -59,29 +86,31 @@ export async function POST(req: NextRequest) {
     const total_cost = quantity * (unit_cost || 0);
 
     // Use transaction to ensure both movement and stock update succeed
-    const result = await prisma.$transaction(async (tx) => {
-      const movement = await tx.stockMovement.create({
-        data: {
-          stockId: stock_id,
-          movementType: movement_type,
-          quantity,
-          referenceType: reference_type,
-          referenceId: reference_id || null,
-          referenceNote: reference_note || null,
-          unitCost: unit_cost || 0,
-          totalCost: total_cost,
-        },
-      });
+    const result = await withDbRetry(() =>
+      prisma.$transaction(async (tx) => {
+        const movement = await tx.stockMovement.create({
+          data: {
+            stockId: stock_id,
+            movementType: movement_type,
+            quantity,
+            referenceType: reference_type,
+            referenceId: reference_id || null,
+            referenceNote: reference_note || null,
+            unitCost: unit_cost || 0,
+            totalCost: total_cost,
+          },
+        });
 
-      // Update stock currentQty
-      const qtyChange = movement_type === 'in' ? quantity : -quantity;
-      await tx.stock.update({
-        where: { id: stock_id },
-        data: { currentQty: { increment: qtyChange } },
-      });
+        // Update stock currentQty
+        const qtyChange = movement_type === 'in' ? quantity : -quantity;
+        await tx.stock.update({
+          where: { id: stock_id },
+          data: { currentQty: { increment: qtyChange } },
+        });
 
-      return movement;
-    });
+        return movement;
+      })
+    );
 
     return NextResponse.json({ id: result.id }, { status: 201 });
   } catch (error) {
@@ -99,7 +128,9 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required field: id' }, { status: 400 });
     }
 
-    const existing = await prisma.stockMovement.findUnique({ where: { id } });
+    const existing = await withDbRetry(() =>
+      prisma.stockMovement.findUnique({ where: { id } })
+    );
     if (!existing) {
       return NextResponse.json({ error: 'Stock movement not found' }, { status: 404 });
     }
@@ -120,10 +151,12 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
 
-    await prisma.stockMovement.update({
-      where: { id },
-      data: updates,
-    });
+    await withDbRetry(() =>
+      prisma.stockMovement.update({
+        where: { id },
+        data: updates,
+      })
+    );
 
     return NextResponse.json({ success: true });
   } catch (error) {
