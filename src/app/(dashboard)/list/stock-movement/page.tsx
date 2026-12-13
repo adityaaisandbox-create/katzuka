@@ -334,7 +334,16 @@ const StockMovementPage = () => {
       const res = await fetch('/api/stock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newStockForm),
+        body: JSON.stringify({
+          name: newStockForm.name,
+          category: newStockForm.category,
+          type: newStockForm.type,
+          unit: newStockForm.unit,
+          current_qty: newStockForm.initial_qty || 0,
+          min_qty: 0,
+          harga_beli: 0,
+          harga_jual: 0,
+        }),
       });
 
       const data = await res.json();
