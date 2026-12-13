@@ -193,7 +193,7 @@ export async function PATCH(
             });
           }
         }
-      });
+      }));
     }
 
     // Update main transaction
@@ -288,7 +288,7 @@ export async function PATCH(
             });
           }
         }
-      });
+      }));
     }
 
     return NextResponse.json({ success: true });
@@ -350,7 +350,7 @@ export async function DELETE(
 
       await tx.transaksiItem.deleteMany({ where: { transaksiId: transId } });
       await tx.transaksi.delete({ where: { id: transId } });
-    });
+    }));
 
     return NextResponse.json({ success: true });
   } catch (error) {
