@@ -48,36 +48,19 @@ export default function StockListPage() {
                 key={item.id}
                 className="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
               >
-                <div className="flex items-start justify-between mb-3">
-                  <h3 className="font-semibold text-gray-900 truncate pr-2">{item.name}</h3>
-                  <span className={`text-xs font-medium px-2 py-1 rounded-full ${
-                    item.type === "stock" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-700"
-                  }`}>
-                    {item.type}
-                  </span>
-                </div>
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between text-gray-600">
-                    <span>Kategori:</span>
-                    <span className="font-medium text-gray-900">{item.category}</span>
+                <h3 className="font-semibold text-gray-900 truncate mb-3">{item.name}</h3>
+                <div className="border-t border-gray-100 pt-2 space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Stok Awal</span>
+                    <span className="font-semibold text-gray-900">{item.initial_qty.toLocaleString("id-ID")}</span>
                   </div>
-                  <div className="flex justify-between text-gray-600">
-                    <span>Satuan:</span>
-                    <span className="font-medium text-gray-900">{item.unit}</span>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Stok Now</span>
+                    <span className="font-bold text-lg text-gray-900">{item.current_qty.toLocaleString("id-ID")}</span>
                   </div>
-                  <div className="border-t border-gray-100 pt-2 space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Stok Awal</span>
-                      <span className="font-semibold text-gray-900">{item.initial_qty.toLocaleString("id-ID")}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Stok Now</span>
-                      <span className="font-bold text-lg text-gray-900">{item.current_qty.toLocaleString("id-ID")}</span>
-                    </div>
-                    <div className="flex justify-between border-t border-gray-100 pt-1">
-                      <span className="text-gray-500">Selisih</span>
-                      <span className={`font-semibold ${diffColor}`}>{diffSign}{diff.toLocaleString("id-ID")}</span>
-                    </div>
+                  <div className="flex justify-between border-t border-gray-100 pt-1">
+                    <span className="text-gray-500">Selisih</span>
+                    <span className={`font-semibold ${diffColor}`}>{diffSign}{diff.toLocaleString("id-ID")}</span>
                   </div>
                 </div>
               </div>

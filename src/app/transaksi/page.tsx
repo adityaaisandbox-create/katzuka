@@ -2,7 +2,6 @@
 
 import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
-import TableSearch from "@/components/TableSearch";
 import DateRangePicker from "@/components/DateRangePicker";
 import { useState, useEffect, useMemo } from "react";
 import { usePenjualan, type Penjualan, type PenjualanItem } from "@/hooks/usePenjualan";
@@ -20,7 +19,6 @@ const columns = [
 
 export default function TransaksiPage() {
   const { data: penjualanData, loading, error, refresh } = usePenjualan(30000, 'all');
-  const [searchTerm, setSearchTerm] = useState("");
   const [startDate, setStartDate] = useState(() => getJakartaToday());
   const [endDate, setEndDate] = useState(() => getJakartaToday());
   const [currentPage, setCurrentPage] = useState(1);
@@ -31,20 +29,9 @@ export default function TransaksiPage() {
       const itemDate = item.waktu.split(" ")[0];
       if (startDate && itemDate < startDate) return false;
       if (endDate && itemDate > endDate) return false;
-      if (searchTerm) {
-        const term = searchTerm.toLowerCase();
-        const searchFields = [
-          item.customer,
-          item.invoiceId || "",
-          item.payment_method || "",
-          item.status,
-          ...item.items.map((i) => i.name),
-        ].join(" ").toLowerCase();
-        if (!searchFields.includes(term)) return false;
-      }
       return true;
     });
-  }, [penjualanData, startDate, endDate, searchTerm]);
+  }, [penjualanData, startDate, endDate]);
 
   const sortedData = useMemo(() => {
     return [...filteredData].sort((a, b) => (b.id || 0) - (a.id || 0));
@@ -58,7 +45,7 @@ export default function TransaksiPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [startDate, endDate, searchTerm]);
+  }, [startDate, endDate]);
 
   const summary = useMemo(() => {
     const totalTransaksi = filteredData.length;
@@ -105,7 +92,6 @@ export default function TransaksiPage() {
 
       {/* FILTERS */}
       <div className="flex flex-col md:flex-row items-center gap-4 mb-4">
-        <TableSearch value={searchTerm} onChange={setSearchTerm} placeholder="Cari customer, invoice, produk..." />
         <DateRangePicker
           startDate={startDate}
           endDate={endDate}
