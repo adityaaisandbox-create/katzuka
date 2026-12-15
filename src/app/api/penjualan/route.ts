@@ -111,7 +111,9 @@ export async function POST(req: NextRequest) {
       total,
       photo: photo || null,
       items: items.map((item: any) => ({
-        stockId: item.stock_id ?? null,
+        hargaId: item.hargaId ?? null,
+        stockComponents: item.stockComponents ?? null,
+        stockId: item.stock_id ?? null, // backward compatibility
         itemName: item.name,
         category: item.category ?? (item.isProduk ? 'produk' : 'consumable'),
         type: item.type ?? (item.isProduk ? 'stock' : 'non_stock'),
@@ -189,6 +191,8 @@ export async function PATCH(req: NextRequest) {
       photo,
       status,
       items: items?.map((item: any) => ({
+        hargaId: item.hargaId ?? null,
+        stockComponents: item.stockComponents ?? null,
         stockId: item.stock_id ?? null,
         itemName: item.name,
         category: item.category ?? (item.isProduk ? 'produk' : 'consumable'),

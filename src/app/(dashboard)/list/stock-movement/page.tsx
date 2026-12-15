@@ -9,6 +9,7 @@ import Image from "next/image";
 import { useState, useEffect, useMemo } from "react";
 import { useStockMovement, type StockMovement } from "@/hooks/useStockMovement";
 import { useStock, type Stock } from "@/hooks/useStock";
+import { getJakartaToday } from "@/lib/timezone";
 
 const columns = [
   {
@@ -132,14 +133,8 @@ const StockMovementPage = () => {
   };
 
   // Filters
-  const [startDate, setStartDate] = useState(() => {
-    const today = new Date().toISOString().split("T")[0];
-    return today;
-  });
-  const [endDate, setEndDate] = useState(() => {
-    const today = new Date().toISOString().split("T")[0];
-    return today;
-  });
+  const [startDate, setStartDate] = useState(() => getJakartaToday());
+  const [endDate, setEndDate] = useState(() => getJakartaToday());
   const [typeFilter, setTypeFilter] = useState<'all' | 'in' | 'out'>('all');
   const [itemsPerPage, setItemsPerPage] = useState(15);
   const [searchTerm, setSearchTerm] = useState('');

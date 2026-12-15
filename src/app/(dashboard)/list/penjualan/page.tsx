@@ -10,6 +10,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { usePenjualan, type Penjualan, type PenjualanItem } from "@/hooks/usePenjualan";
+import { getJakartaToday } from "@/lib/timezone";
 
 const columns = [
   {
@@ -79,14 +80,8 @@ const PenjualanListPage = () => {
   }, []);
 
   // Filters - declare first so useEffect can reference them
-  const [startDate, setStartDate] = useState(() => {
-    const today = new Date().toISOString().split("T")[0];
-    return today;
-  });
-  const [endDate, setEndDate] = useState(() => {
-    const today = new Date().toISOString().split("T")[0];
-    return today;
-  });
+  const [startDate, setStartDate] = useState(() => getJakartaToday());
+  const [endDate, setEndDate] = useState(() => getJakartaToday());
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [searchTerm, setSearchTerm] = useState('');
 

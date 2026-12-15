@@ -47,6 +47,8 @@ export type TransaksiStatus = 'pending' | 'completed' | 'cancelled' | 'refunded'
 export type PembelianStatus = 'ordered' | 'received' | 'cancelled';
 
 export interface CreateTransaksiItem {
+  hargaId?: number | null;
+  stockComponents?: { stockId: number; qty: number }[] | null;
   stockId?: number | null;
   itemName: string;
   category: StockCategory;
@@ -147,16 +149,33 @@ async function handleStockMovement(
 export async function createTransaksi(data: CreateTransaksiData) {
   // Validate stock availability for 'stock' type items
   for (const item of data.items) {
-    if (item.type === 'stock' && item.stockId) {
-      const stockId = item.stockId;
-      const stock = await withDbRetry(() =>
-        prisma.stock.findUnique({ where: { id: stockId } })
-      );
-      if (!stock) {
-        throw new Error(`Stock item not found: ${item.itemName}`);
-      }
-      if (stock.currentQty < item.qty) {
-        throw new Error(`Stok tidak cukup untuk ${stock.name}: tersedia ${stock.currentQty}, butuh ${item.qty}`);
+    if (item.type === 'stock') {
+      // If stockComponents provided, validate each component
+      if (item.stockComponents && item.stockComponents.length > 0) {
+        for (const comp of item.stockComponents) {
+          const stock = await withDbRetry(() =>
+            prisma.stock.findUnique({ where: { id: comp.stockId } })
+          );
+          if (!stock) {
+            throw new Error(`Stock item not found for ${item.itemName}`);
+          }
+          const neededQty = comp.qty * item.qty;
+          if (stock.currentQty < neededQty) {
+            throw new Error(`Stok tidak cukup untuk ${stock.name} (butuh ${neededQty} untuk ${item.itemName} x${item.qty}): tersedia ${stock.currentQty}`);
+          }
+        }
+      } else if (item.stockId) {
+        // Fallback to old behavior
+        const stockId = item.stockId;
+        const stock = await withDbRetry(() =>
+          prisma.stock.findUnique({ where: { id: stockId } })
+        );
+        if (!stock) {
+          throw new Error(`Stock item not found: ${item.itemName}`);
+        }
+        if (stock.currentQty < item.qty) {
+          throw new Error(`Stok tidak cukup untuk ${stock.name}: tersedia ${stock.currentQty}, butuh ${item.qty}`);
+        }
       }
     }
   }
@@ -194,17 +213,34 @@ export async function createTransaksi(data: CreateTransaksiData) {
       });
 
       // Handle stock movement OUT for 'stock' type items
-      if (item.type === 'stock' && item.stockId) {
-        await handleStockMovement(
-          tx,
-          item.stockId,
-          'out',
-          item.qty,
-          'transaksi',
-          transaksi.id,
-          undefined,
-          item.unitPrice
-        );
+      if (item.type === 'stock') {
+        if (item.stockComponents && item.stockComponents.length > 0) {
+          // Create stock movement for each component
+          for (const comp of item.stockComponents) {
+            await handleStockMovement(
+              tx,
+              comp.stockId,
+              'out',
+              comp.qty * item.qty,
+              'transaksi',
+              transaksi.id,
+              `Component: ${item.itemName}`,
+              item.unitPrice
+            );
+          }
+        } else if (item.stockId) {
+          // Fallback to old behavior
+          await handleStockMovement(
+            tx,
+            item.stockId,
+            'out',
+            item.qty,
+            'transaksi',
+            transaksi.id,
+            undefined,
+            item.unitPrice
+          );
+        }
       }
     }
 
@@ -324,21 +360,39 @@ export async function updateTransaksi(
         });
 
         // Create new stock movements if status is completed
-        if (newStatus === 'completed' && item.type === 'stock' && item.stockId) {
-          await handleStockMovement(
-            tx,
-            item.stockId,
-            'out',
-            item.qty,
-            'transaksi',
-            id,
-            undefined,
-            item.unitPrice
-          );
+        if (newStatus === 'completed' && item.type === 'stock') {
+          if (item.stockComponents && item.stockComponents.length > 0) {
+            // Create stock movement for each component
+            for (const comp of item.stockComponents) {
+              await handleStockMovement(
+                tx,
+                comp.stockId,
+                'out',
+                comp.qty * item.qty,
+                'transaksi',
+                id,
+                `Component: ${item.itemName}`,
+                item.unitPrice
+              );
+            }
+          } else if (item.stockId) {
+            // Fallback to old behavior
+            await handleStockMovement(
+              tx,
+              item.stockId,
+              'out',
+              item.qty,
+              'transaksi',
+              id,
+              undefined,
+              item.unitPrice
+            );
+          }
         }
       }
     } else if (shouldCreate) {
       // Status changed to completed, create stock movements for existing items
+      // Existing items only have stockId, use that
       for (const item of existing.items) {
         if (item.type === 'stock' && item.stockId) {
           await handleStockMovement(
@@ -356,8 +410,7 @@ export async function updateTransaksi(
     }
 
     return transaksi;
-  }))
-;
+  }));
 
   revalidatePath('/admin/list/penjualan');
   revalidatePath('/admin/list/stock-movement');

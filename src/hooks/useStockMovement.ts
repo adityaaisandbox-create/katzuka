@@ -31,8 +31,16 @@ export function useStockMovement(intervalMs = 30000) {
     if (waktu instanceof Date) {
       return waktu.toISOString().replace('T', ' ').slice(0, 19);
     }
-    // Already string (SQLite format)
-    return waktu;
+    // String: could be SQLite format "YYYY-MM-DD HH:MM:SS" or ISO 8601 "YYYY-MM-DDTHH:MM:SS.sssZ"
+    if (typeof waktu === 'string') {
+      if (waktu.includes('T')) {
+        // ISO 8601 format from PostgreSQL/Prisma
+        return waktu.replace('T', ' ').replace('Z', '').slice(0, 19);
+      }
+      // Already in SQLite format
+      return waktu;
+    }
+    return String(waktu);
   };
 
   const fetchData = useCallback(async () => {

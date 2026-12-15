@@ -3,6 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
+type HargaStockComponent = {
+  stockId: number;
+  stock_name: string;
+  stock_unit: string;
+  stock_qty: number;
+  stock_type: string;
+  qty: number;
+};
+
 type Harga = {
   id: number;
   nama: string;
@@ -11,6 +20,7 @@ type Harga = {
   isi: number;
   tipe: string;
   isActive: number;
+  stocks: HargaStockComponent[];
 };
 
 type Stock = {
@@ -35,18 +45,20 @@ type Produk = {
   nama: string;
   harga: number;
   isi: string;
-  stock_id: number;
+  hargaId: number;
+  stockComponents: HargaStockComponent[];
   current_qty: number;
   initial_qty: number;
   category: string;
-  type: "stock" | "non-stock";
+  type: "stock" | "non_stock";
 };
 
 type ItemTransaksi = {
-  stock_id: number;
+  hargaId: number;
+  stockComponents: HargaStockComponent[];
   name: string;
   category: string;
-  type: "stock" | "non-stock";
+  type: "stock" | "non_stock";
   qty: number;
   unit_price: number;
 };
@@ -115,23 +127,36 @@ export default function PosPage() {
       ]);
       setShift(shiftRes.data.current);
       const stok = stockRes.data;
-      const cariStok = (nama: string) => stok.find((s) => s.name === nama);
+      const cariStok = (id: number) => stok.find((s) => s.id === id);
       const daftar: Produk[] = hargaRes.data
         .filter((h) => h.isActive)
         .map((h) => {
-          const namaStok = h.nama.startsWith("Donat") ? "Donat" : "Dimsum";
           const nonStock = h.tipe === "non-stock";
-          const s = nonStock ? undefined : cariStok(namaStok);
+          const stockComponents = nonStock
+            ? []
+            : (h.stocks || []).map((sc) => ({
+                stockId: sc.stockId,
+                stock_name: sc.stock_name,
+                stock_unit: sc.stock_unit,
+                stock_qty: sc.stock_qty,
+                stock_type: sc.stock_type,
+                qty: sc.qty,
+              }));
+          // Current qty is the minimum available across all components (limiting factor)
+          const current_qty = stockComponents.length
+            ? Math.min(...stockComponents.map((sc) => Math.floor(sc.stock_qty / sc.qty)))
+            : 0;
           return {
             id: String(h.id),
             nama: h.nama,
             harga: h.harga,
             isi: `${h.isi} ${h.satuan}`,
-            stock_id: nonStock ? 0 : (s?.id ?? 0),
-            current_qty: nonStock ? 0 : (s?.current_qty ?? 0),
-            initial_qty: nonStock ? 0 : (s?.initial_qty ?? 0),
+            hargaId: h.id,
+            stockComponents,
+            current_qty,
+            initial_qty: 0,
             category: "produk",
-            type: nonStock ? "non-stock" : "stock",
+            type: nonStock ? "non_stock" : "stock",
           };
         });
       setProduk(daftar);
@@ -169,16 +194,26 @@ export default function PosPage() {
       const p = produk.find((x) => x.id === id);
       if (!p) return;
       hasil.push({
-        stock_id: p.stock_id, name: p.nama, category: p.category,
-        type: p.type, qty, unit_price: p.harga,
+        hargaId: p.hargaId,
+        stockComponents: p.stockComponents,
+        name: p.nama,
+        category: p.category,
+        type: p.type,
+        qty,
+        unit_price: p.harga,
       });
     });
     consumables.forEach((c) => {
       const qty = tambahan[c.id] || 0;
       if (qty <= 0) return;
       hasil.push({
-        stock_id: c.id, name: c.name, category: "consumable",
-        type: "stock", qty, unit_price: 0,
+        hargaId: 0,
+        stockComponents: [{ stockId: c.id, stock_name: c.name, stock_unit: c.unit, stock_qty: c.current_qty, stock_type: c.type, qty: 1 }],
+        name: c.name,
+        category: "consumable",
+        type: "stock",
+        qty,
+        unit_price: 0,
       });
     });
     return hasil;
