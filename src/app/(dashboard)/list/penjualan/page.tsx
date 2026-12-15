@@ -260,10 +260,11 @@ const PenjualanListPage = () => {
         <div className="flex items-center gap-3">
           <HamburgerMenu role={role} />
           <h1 className="hidden md:block text-lg font-semibold">
-          {shiftFilter === 'all' ? 'Semua Penjualan' :
-           shiftFilter === null ? `Penjualan — Shift Aktif (${getShiftName(currentActiveShift?.shift_number || 0)})` :
-           `Penjualan — Shift ${getShiftName(shiftOptions.find(o => o.id === shiftFilter)?.number || 0)}`}
-        </h1>
+            {shiftFilter === 'all' ? 'Semua Penjualan' :
+             shiftFilter === null ? `Penjualan — Shift Aktif (${getShiftName(currentActiveShift?.shift_number || 0)})` :
+             `Penjualan — Shift ${getShiftName(shiftOptions.find(o => o.id === shiftFilter)?.number || 0)}`}
+          </h1>
+        </div>
         <div className="flex flex-col md:flex-row items-center gap-4 w-full md:w-auto">
           <TableSearch value={searchTerm} onChange={setSearchTerm} placeholder="Cari customer, invoice, produk..." />
           <div className="flex items-center gap-2 self-end">
