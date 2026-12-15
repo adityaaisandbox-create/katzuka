@@ -359,10 +359,7 @@ export default function PosPage() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <HamburgerMenu role="admin" />
-              <div>
-                <h1 className="font-bold text-base">Kasir Gerai Nino</h1>
-                <p className="text-xs text-gray-500">Transaksi cepat · WIB</p>
-              </div>
+              <h1 className="font-bold text-base">Gerai Nino</h1>
             </div>
             <span className={`text-xs font-semibold px-3 py-1 rounded-full ${
               shift ? "bg-sky-100 text-sky-800" : "bg-red-100 text-red-700"

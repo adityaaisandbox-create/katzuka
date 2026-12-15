@@ -63,10 +63,17 @@ export async function GET() {
       })
     );
 
+    // Map Prisma camelCase to frontend snake_case
+    const mapShift = (shift: typeof currentShift) => shift ? {
+      id: shift.id,
+      shift_number: shift.shiftNumber,
+      status: shift.status,
+    } : null;
+
     return NextResponse.json({
       data: {
-        current: currentShift || null,
-        todayShifts,
+        current: mapShift(currentShift),
+        todayShifts: todayShifts.map(mapShift),
       },
     });
   } catch (error) {

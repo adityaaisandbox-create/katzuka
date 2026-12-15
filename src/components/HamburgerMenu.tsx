@@ -31,13 +31,13 @@ export default function HamburgerMenu({ role }: { role: string }) {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex flex-col gap-1.5 p-2 rounded-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-lamaPurple"
+        className="flex flex-col gap-1 p-1.5 rounded-lg hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-lamaPurple"
         aria-label="Open menu"
         aria-expanded={isOpen}
       >
-        <span className={`block w-5 h-0.5 bg-gray-700 transition-all ${isOpen ? "rotate-45 translate-y-1.5" : ""}`} />
-        <span className={`block w-5 h-0.5 bg-gray-700 transition-all ${isOpen ? "opacity-0" : ""}`} />
-        <span className={`block w-5 h-0.5 bg-gray-700 transition-all ${isOpen ? "-rotate-45 -translate-y-1.5" : ""}`} />
+        <span className={`block w-4 h-0.5 bg-gray-700 transition-all ${isOpen ? "rotate-45 translate-y-1.5" : ""}`} />
+        <span className={`block w-4 h-0.5 bg-gray-700 transition-all ${isOpen ? "opacity-0" : ""}`} />
+        <span className={`block w-4 h-0.5 bg-gray-700 transition-all ${isOpen ? "-rotate-45 -translate-y-1.5" : ""}`} />
       </button>
 
       {isOpen && (
