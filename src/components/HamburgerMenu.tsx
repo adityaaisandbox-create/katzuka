@@ -22,9 +22,9 @@ export default function HamburgerMenu({ role }: { role: string }) {
   }, [isOpen]);
 
   const menuItems = [
-    { href: "/pos", label: "POS / Kasir" },
-    { href: "/list/stock-movement", label: "Stok / Inventaris" },
-    { href: "/list/penjualan", label: "Transaksi / Penjualan" },
+    { href: "/pos", label: "Kasir" },
+    { href: "/list/stock", label: "Stock" },
+    { href: "/list/penjualan", label: "Transaksi" },
   ];
 
   return (
