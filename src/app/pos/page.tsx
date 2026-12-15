@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import HamburgerMenu from "@/components/HamburgerMenu";
 
 type HargaStockComponent = {
   stockId: number;
@@ -356,9 +357,12 @@ export default function PosPage() {
       <div className="w-full max-w-md bg-white min-h-screen flex flex-col pb-28">
         <header className="sticky top-0 z-10 bg-white border-b border-gray-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h1 className="font-bold text-base">Kasir Gerai Nino</h1>
-              <p className="text-xs text-gray-500">Transaksi cepat · WIB</p>
+            <div className="flex items-center gap-3">
+              <HamburgerMenu role="admin" />
+              <div>
+                <h1 className="font-bold text-base">Kasir Gerai Nino</h1>
+                <p className="text-xs text-gray-500">Transaksi cepat · WIB</p>
+              </div>
             </div>
             <span className={`text-xs font-semibold px-3 py-1 rounded-full ${
               shift ? "bg-sky-100 text-sky-800" : "bg-red-100 text-red-700"

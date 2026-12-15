@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { usePenjualan, type Penjualan, type PenjualanItem } from "@/hooks/usePenjualan";
 import { getJakartaToday } from "@/lib/timezone";
+import HamburgerMenu from "@/components/HamburgerMenu";
 
 const columns = [
   {
@@ -256,7 +257,9 @@ const PenjualanListPage = () => {
     <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
       {/* TOP */}
       <div className="flex items-center justify-between">
-        <h1 className="hidden md:block text-lg font-semibold">
+        <div className="flex items-center gap-3">
+          <HamburgerMenu role={role} />
+          <h1 className="hidden md:block text-lg font-semibold">
           {shiftFilter === 'all' ? 'Semua Penjualan' :
            shiftFilter === null ? `Penjualan — Shift Aktif (${getShiftName(currentActiveShift?.shift_number || 0)})` :
            `Penjualan — Shift ${getShiftName(shiftOptions.find(o => o.id === shiftFilter)?.number || 0)}`}
