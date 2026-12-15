@@ -1,25 +1,14 @@
 "use client";
 
 import Pagination from "@/components/Pagination";
-import Table from "@/components/Table";
 import HamburgerMenu from "@/components/HamburgerMenu";
 import { useState, useMemo } from "react";
 import { useStock, type Stock } from "@/hooks/useStock";
 
-const columns = [
-  { header: "Nama Produk", accessor: "name" },
-  { header: "Kategori", accessor: "category" },
-  { header: "Tipe", accessor: "type" },
-  { header: "Satuan", accessor: "unit" },
-  { header: "Stok Awal", accessor: "initial_qty" },
-  { header: "Stok Sekarang", accessor: "current_qty" },
-  { header: "Selisih", accessor: "diff" },
-];
-
 export default function StockListPage() {
   const { data: stock, loading, error } = useStock(30000);
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [itemsPerPage, setItemsPerPage] = useState(12);
 
   const totalPages = Math.ceil(stock.length / itemsPerPage);
   const paginatedData = useMemo(() => {
@@ -27,8 +16,11 @@ export default function StockListPage() {
     return stock.slice(start, start + itemsPerPage);
   }, [stock, currentPage, itemsPerPage]);
 
-  if (loading) return <div className="flex justify-center py-8">Memuat stok...</div>;
-  if (error) return <div className="text-red-600 p-4">Error: {error}</div>;
+  if (loading)
+    return <div className="flex justify-center py-8">Memuat stok...</div>;
+
+  if (error)
+    return <div className="text-red-600 p-4">Error: {error}</div>;
 
   return (
     <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
@@ -40,29 +32,59 @@ export default function StockListPage() {
         </div>
       </div>
 
-      {/* TABLE */}
-      <Table
-        columns={columns}
-        renderRow={(item: Stock) => (
-          <tr key={item.id} className="border-t border-gray-100 hover:bg-gray-50">
-            <td className="p-2">{item.name}</td>
-            <td className="p-2">{item.category}</td>
-            <td className="p-2">{item.type}</td>
-            <td className="p-2">{item.unit}</td>
-            <td className="p-2 text-right">{item.initial_qty.toLocaleString("id-ID")}</td>
-            <td className="p-2 text-right">{item.current_qty.toLocaleString("id-ID")}</td>
-            <td className="p-2 text-right">
-              {(() => {
-                const diff = item.current_qty - item.initial_qty;
-                const color = diff > 0 ? "text-green-700" : diff < 0 ? "text-red-700" : "text-gray-700";
-                const sign = diff > 0 ? "+" : "";
-                return <span className={color}>{sign}{diff.toLocaleString("id-ID")}</span>;
-              })()}
-            </td>
-          </tr>
+      {/* CARDS GRID */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        {paginatedData.length === 0 ? (
+          <div className="col-span-full text-center py-8 text-gray-500">
+            Tidak ada data stok
+          </div>
+        ) : (
+          paginatedData.map((item: Stock) => {
+            const diff = item.current_qty - item.initial_qty;
+            const diffColor = diff > 0 ? "text-green-700" : diff < 0 ? "text-red-700" : "text-gray-700";
+            const diffSign = diff > 0 ? "+" : "";
+            return (
+              <div
+                key={item.id}
+                className="bg-white border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <h3 className="font-semibold text-gray-900 truncate pr-2">{item.name}</h3>
+                  <span className={`text-xs font-medium px-2 py-1 rounded-full ${
+                    item.type === "stock" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-700"
+                  }`}>
+                    {item.type}
+                  </span>
+                </div>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between text-gray-600">
+                    <span>Kategori:</span>
+                    <span className="font-medium text-gray-900">{item.category}</span>
+                  </div>
+                  <div className="flex justify-between text-gray-600">
+                    <span>Satuan:</span>
+                    <span className="font-medium text-gray-900">{item.unit}</span>
+                  </div>
+                  <div className="border-t border-gray-100 pt-2 space-y-1">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Stok Awal</span>
+                      <span className="font-semibold text-gray-900">{item.initial_qty.toLocaleString("id-ID")}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Stok Now</span>
+                      <span className="font-bold text-lg text-gray-900">{item.current_qty.toLocaleString("id-ID")}</span>
+                    </div>
+                    <div className="flex justify-between border-t border-gray-100 pt-1">
+                      <span className="text-gray-500">Selisih</span>
+                      <span className={`font-semibold ${diffColor}`}>{diffSign}{diff.toLocaleString("id-ID")}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })
         )}
-        data={paginatedData}
-      />
+      </div>
 
       {/* PAGINATION */}
       {totalPages > 1 && (
