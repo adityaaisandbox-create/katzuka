@@ -2,6 +2,7 @@
 
 import Pagination from "@/components/Pagination";
 import Table from "@/components/Table";
+import HamburgerMenu from "@/components/HamburgerMenu";
 import { useState, useMemo } from "react";
 import { useStock, type Stock } from "@/hooks/useStock";
 
@@ -33,7 +34,10 @@ export default function StockListPage() {
     <div className="bg-white p-4 rounded-md flex-1 m-4 mt-0">
       {/* TOP */}
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-lg font-semibold">Stok Per Shift</h1>
+        <div className="flex items-center gap-3">
+          <HamburgerMenu role="admin" />
+          <h1 className="text-lg font-semibold">Stok Per Shift</h1>
+        </div>
       </div>
 
       {/* TABLE */}
