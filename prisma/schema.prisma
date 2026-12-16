@@ -42,6 +42,7 @@ enum ReferenceType {
 enum TransaksiStatus {
   pending
   completed
+  partial
   cancelled
   refunded
 }
@@ -139,21 +140,24 @@ model StockMovement {
 }
 
 model Transaksi {
-  id        Int            @id @default(autoincrement())
-  invoiceId String         @unique @map("invoice_id")
-  customer  String
-  waktu     String         // Keep as String to match existing format (YYYY-MM-DD HH:MM:SS)
-  phone     String         // Payment method: Cash, QRIS, Transfer
-  address   String         // Location
-  total     Int
-  photo     String?
-  status    TransaksiStatus @default(completed)
-  shiftId   Int?           @map("shift_id")
-  createdAt DateTime       @default(now()) @map("created_at")
-  updatedAt DateTime       @updatedAt @map("updated_at")
+  id              Int            @id @default(autoincrement())
+  invoiceId       String         @unique @map("invoice_id")
+  customer        String
+  waktu           String         // Keep as String to match existing format (YYYY-MM-DD HH:MM:SS)
+  phone           String         // Payment method: Cash, QRIS, Transfer
+  address         String         // Location
+  total           Int
+  paidAmount      Int?           @map("paid_amount") // Uang yang diterima dari pelanggan
+  discrepancy     Int?           @map("discrepancy")   // Selisih: paidAmount - total (negatif = kurang bayar)
+  discrepancyNote String?        @map("discrepancy_note")
+  photo           String?
+  status          TransaksiStatus @default(completed) // completed, partial, cancelled, refunded
+  shiftId         Int?           @map("shift_id")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
 
-  items     TransaksiItem[]
-  shift     Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  items           TransaksiItem[]
+  shift           Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
 
   @@index([waktu])
   @@index([status])
@@ -162,15 +166,18 @@ model Transaksi {
 }
 
 model TransaksiItem {
-  id         Int       @id @default(autoincrement())
-  transaksiId Int      @map("transaksi_id")
-  stockId    Int?      @map("stock_id")
-  itemName   String    @map("item_name")
-  category   StockCategory
-  type       StockType
-  qty        Int
-  unitPrice  Int       @map("unit_price")
-  subtotal   Int
+  id            Int       @id @default(autoincrement())
+  transaksiId   Int       @map("transaksi_id")
+  stockId       Int?      @map("stock_id")
+  itemName      String    @map("item_name")
+  category      StockCategory
+  type          StockType
+  qty           Int
+  unitPrice     Int       @map("unit_price")      // Harga standar/master
+  overridePrice Int?      @map("override_price")  // Harga manual/override (nullable)
+  finalPrice    Int       @map("final_price")     // Harga aktual: overridePrice ?? unitPrice
+  discountReason String?  @map("discount_reason") // Alasan diskon/override: GoFood, manual, dll
+  subtotal      Int       // finalPrice * qty
 
   transaksi Transaksi @relation(fields: [transaksiId], references: [id], onDelete: Cascade)
   stock     Stock?    @relation(fields: [stockId], references: [id], onDelete: Restrict)

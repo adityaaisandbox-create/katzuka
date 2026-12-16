@@ -53,6 +53,9 @@ export async function GET(
       payment_method: transaksi.phone,
       address: transaksi.address,
       total: transaksi.total,
+      paidAmount: transaksi.paidAmount,
+      discrepancy: transaksi.discrepancy,
+      discrepancyNote: transaksi.discrepancyNote,
       photo: transaksi.photo,
       status: transaksi.status,
       updated_at: transaksi.updatedAt,
@@ -60,6 +63,9 @@ export async function GET(
         name: item.itemName,
         qty: item.qty,
         unit_price: item.unitPrice,
+        override_price: item.overridePrice,
+        final_price: item.finalPrice,
+        discount_reason: item.discountReason,
         isProduk: item.category === 'produk',
         stock_id: item.stockId,
       })),
@@ -80,7 +86,11 @@ export async function PATCH(
     const { id } = await ctx.params;
     const transId = Number(id);
     const body = await req.json();
-    const { invoiceId, customer, waktu, phone, payment_method, address, total, photo, status, items, _expectedUpdatedAt } = body;
+    const { 
+      invoiceId, customer, waktu, phone, payment_method, address, total, 
+      paidAmount, discrepancy, discrepancyNote, 
+      photo, status, items, _expectedUpdatedAt 
+    } = body;
 
     const validPaymentMethods = ['QRIS', 'Cash', 'ShopeePay', 'Dana', 'GoPay'];
     const pm = payment_method || phone;
@@ -108,6 +118,9 @@ export async function PATCH(
             payment_method: existing.phone,
             address: existing.address,
             total: existing.total,
+            paidAmount: existing.paidAmount,
+            discrepancy: existing.discrepancy,
+            discrepancyNote: existing.discrepancyNote,
             photo: existing.photo,
             status: existing.status,
             updated_at: existing.updatedAt.toISOString(),
@@ -162,6 +175,9 @@ export async function PATCH(
             }
           }
 
+          const finalPrice = item.override_price ?? item.unit_price;
+          const subtotal = item.subtotal ?? item.qty * finalPrice;
+
           await tx.transaksiItem.create({
             data: {
               transaksiId: transId,
@@ -171,7 +187,10 @@ export async function PATCH(
               type,
               qty: item.qty,
               unitPrice: item.unit_price || 0,
-              subtotal: item.subtotal || item.qty * (item.unit_price || 0),
+              overridePrice: item.override_price ?? null,
+              finalPrice,
+              discountReason: item.discount_reason ?? null,
+              subtotal,
             },
           });
 
@@ -205,6 +224,9 @@ export async function PATCH(
     if (pm !== undefined) updates.phone = pm;
     if (address !== undefined) updates.address = address;
     if (total !== undefined) updates.total = total;
+    if (paidAmount !== undefined) updates.paidAmount = paidAmount;
+    if (discrepancy !== undefined) updates.discrepancy = discrepancy;
+    if (discrepancyNote !== undefined) updates.discrepancyNote = discrepancyNote;
     if (photo !== undefined) updates.photo = photo;
     if (status !== undefined) updates.status = status;
 
@@ -257,6 +279,9 @@ export async function PATCH(
             }
           }
 
+          const finalPrice = item.override_price ?? item.unit_price;
+          const subtotal = item.subtotal ?? item.qty * finalPrice;
+
           await tx.transaksiItem.create({
             data: {
               transaksiId: transId,
@@ -266,7 +291,10 @@ export async function PATCH(
               type,
               qty: item.qty,
               unitPrice: item.unit_price || 0,
-              subtotal: item.subtotal || item.qty * (item.unit_price || 0),
+              overridePrice: item.override_price ?? null,
+              finalPrice,
+              discountReason: item.discount_reason ?? null,
+              subtotal,
             },
           });
 

@@ -62,6 +62,8 @@ type ItemTransaksi = {
   type: "stock" | "non_stock";
   qty: number;
   unit_price: number;
+  override_price?: number;
+  discount_reason?: string;
 };
 
 const METODE = ["QRIS", "Cash", "ShopeePay", "Dana", "GoPay"] as const;
@@ -105,7 +107,9 @@ export default function PosPage() {
   const [shift, setShift] = useState<Shift | null>(null);
   const [produk, setProduk] = useState<Produk[]>([]);
   const [consumables, setConsumables] = useState<Stock[]>([]);
-  const [cart, setCart] = useState<Record<string, number>>({});
+  
+  // cart: key = produk id, value = { qty, override_price, discount_reason }
+  const [cart, setCart] = useState<Record<string, { qty: number; override_price?: number; discount_reason?: string }>>({});
   const [tambahan, setTambahan] = useState<Record<number, number>>({});
   const [metode, setMetode] = useState<Metode>("Cash");
   const [loading, setLoading] = useState(true);
@@ -116,6 +120,10 @@ export default function PosPage() {
   const [sukses, setSukses] = useState<{
     invoiceId: string; total: number; metode: Metode; items: ItemTransaksi[];
   } | null>(null);
+
+  // Resume modal state
+  const [paidAmount, setPaidAmount] = useState<string>("");
+  const [discrepancyNote, setDiscrepancyNote] = useState<string>("");
 
   const muatData = useCallback(async () => {
     setLoading(true);
@@ -143,7 +151,6 @@ export default function PosPage() {
                 stock_type: sc.stock_type,
                 qty: sc.qty,
               }));
-          // Current qty is the minimum available across all components (limiting factor)
           const current_qty = stockComponents.length
             ? Math.min(...stockComponents.map((sc) => Math.floor(sc.stock_qty / sc.qty)))
             : 0;
@@ -190,8 +197,8 @@ export default function PosPage() {
 
   const items = useMemo<ItemTransaksi[]>(() => {
     const hasil: ItemTransaksi[] = [];
-    Object.entries(cart).forEach(([id, qty]) => {
-      if (qty <= 0) return;
+    Object.entries(cart).forEach(([id, cartItem]) => {
+      if (cartItem.qty <= 0) return;
       const p = produk.find((x) => x.id === id);
       if (!p) return;
       hasil.push({
@@ -200,8 +207,10 @@ export default function PosPage() {
         name: p.nama,
         category: p.category,
         type: p.type,
-        qty,
+        qty: cartItem.qty,
         unit_price: p.harga,
+        override_price: cartItem.override_price,
+        discount_reason: cartItem.discount_reason,
       });
     });
     consumables.forEach((c) => {
@@ -220,19 +229,38 @@ export default function PosPage() {
     return hasil;
   }, [cart, produk, consumables, tambahan]);
 
+  // final_price = override_price ?? unit_price
+  const getFinalPrice = (item: ItemTransaksi) => item.override_price ?? item.unit_price;
+  
   const total = useMemo(
-    () => items.reduce((s, i) => s + i.qty * i.unit_price, 0),
+    () => items.reduce((s, i) => s + i.qty * getFinalPrice(i), 0),
     [items]
   );
 
+  const paidAmountNum = parseFloat(paidAmount) || 0;
+  const discrepancy = paidAmountNum - total;
+  const isPartial = paidAmountNum > 0 && paidAmountNum < total;
+
   const tambah = (id: string) =>
-    setCart((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
+    setCart((c) => ({ ...c, [id]: { ...(c[id] || { qty: 0 }), qty: (c[id]?.qty || 0) + 1 } }));
 
   const kurang = (id: string) =>
     setCart((c) => {
       const next = { ...c };
-      const q = (next[id] || 0) - 1;
-      if (q <= 0) delete next[id]; else next[id] = q;
+      const q = (next[id]?.qty || 0) - 1;
+      if (q <= 0) delete next[id]; else next[id] = { ...next[id]!, qty: q };
+      return next;
+    });
+
+  const setOverridePrice = (id: string, price: number, reason?: string) =>
+    setCart((c) => ({ ...c, [id]: { ...(c[id] || { qty: 1 }), override_price: price, discount_reason: reason } }));
+
+  const clearOverridePrice = (id: string) =>
+    setCart((c) => {
+      const next = { ...c };
+      if (next[id]) {
+        next[id] = { ...next[id], override_price: undefined, discount_reason: undefined };
+      }
       return next;
     });
 
@@ -263,6 +291,8 @@ export default function PosPage() {
   const bukaResume = () => {
     if (!items.length) { setError("Minimal 1 produk harus dipilih"); return; }
     setError(null);
+    setPaidAmount(String(total));
+    setDiscrepancyNote("");
     setShowResume(true);
   };
 
@@ -273,6 +303,11 @@ export default function PosPage() {
     setError(null);
     try {
       const invoiceId = await nomorInvoice();
+      const finalTotal = total;
+      const finalPaid = paidAmountNum || finalTotal;
+      const finalDiscrepancy = finalPaid - finalTotal;
+      const status = finalDiscrepancy < 0 ? "partial" : "completed";
+
       const payload = {
         invoiceId,
         customer: "Adit",
@@ -280,10 +315,17 @@ export default function PosPage() {
         phone: "-",
         payment_method: metode,
         address: "Gerai Nino (WIB)",
-        total,
+        total: finalTotal,
+        paid_amount: finalPaid,
+        discrepancy: finalDiscrepancy,
+        discrepancy_note: discrepancyNote || (finalDiscrepancy < 0 ? `Kurang bayar: ${rupiah(Math.abs(finalDiscrepancy))}` : undefined),
         photo: null,
-        items,
+        items: items.map(i => ({
+          ...i,
+          final_price: getFinalPrice(i),
+        })),
         shiftId: shift.id,
+        status,
       };
       await jsonFetch("/api/penjualan", {
         method: "POST",
@@ -294,10 +336,12 @@ export default function PosPage() {
       if (!cek.data.some((t) => t.invoiceId === invoiceId)) {
         throw new Error("Transaksi tersimpan tetapi tidak ditemukan saat verifikasi");
       }
-      setSukses({ invoiceId, total, metode, items });
+      setSukses({ invoiceId, total: finalTotal, metode, items });
       setCart({});
       setTambahan({});
       setShowResume(false);
+      setPaidAmount("");
+      setDiscrepancyNote("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menyimpan transaksi");
       setShowResume(false);
@@ -331,7 +375,7 @@ export default function PosPage() {
             {sukses.items.map((i, n) => (
               <div key={n} className="flex justify-between py-1">
                 <span>{i.name} × {i.qty}</span>
-                <span>{rupiah(i.unit_price * i.qty)}</span>
+                <span>{rupiah((i.override_price ?? i.unit_price) * i.qty)}</span>
               </div>
             ))}
             <div className="flex justify-between border-t mt-2 pt-3 font-bold">
@@ -426,18 +470,71 @@ export default function PosPage() {
                 ) : (
                   items.filter((i) => i.category === "produk").map((i, n) => {
                     const pid = produk.find((p) => p.nama === i.name)?.id ?? "";
+                    const cartItem = cart[pid];
+                    const finalPrice = getFinalPrice(i);
+                    const hasOverride = cartItem?.override_price !== undefined;
                     return (
-                      <div key={n} className="flex items-center gap-2 py-2 border-b border-gray-100 last:border-0">
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">{i.name}</p>
-                          <p className="text-xs text-gray-500">{rupiah(i.unit_price)}</p>
+                      <div key={n} className="py-2 border-b border-gray-100 last:border-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <div className="flex-1">
+                            <p className="text-sm font-medium">{i.name}</p>
+                            <p className="text-xs text-gray-500">
+                              {hasOverride 
+                                ? `Harga: ${rupiah(finalPrice)} (diskon: ${rupiah(i.unit_price - finalPrice)})` 
+                                : `Harga: ${rupiah(i.unit_price)}`}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => kurang(pid)}
+                              className="w-7 h-7 rounded-lg border border-gray-200 bg-gray-50 font-bold text-sm">−</button>
+                            <span className="text-sm font-bold w-6 text-center">{i.qty}</span>
+                            <button onClick={() => tambah(pid)}
+                              className="w-7 h-7 rounded-lg border border-gray-200 bg-gray-50 font-bold text-sm">+</button>
+                          </div>
                         </div>
+                        {/* Override price input */}
                         <div className="flex items-center gap-2">
-                          <button onClick={() => kurang(pid)}
-                            className="w-8 h-8 rounded-lg border border-gray-200 bg-gray-50 font-bold">−</button>
-                          <span className="text-sm font-bold w-5 text-center">{i.qty}</span>
-                          <button onClick={() => tambah(pid)}
-                            className="w-8 h-8 rounded-lg border border-gray-200 bg-gray-50 font-bold">+</button>
+                          <label className="text-[10px] text-gray-500 w-16">Harga</label>
+                          <input
+                            type="number"
+                            value={cartItem?.override_price ?? ""}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value) || 0;
+                              if (val > 0 && val !== i.unit_price) {
+                                setOverridePrice(pid, val, "Manual");
+                              } else if (val === 0 || val === i.unit_price) {
+                                clearOverridePrice(pid);
+                              }
+                            }}
+                            placeholder={String(i.unit_price)}
+                            min="0"
+                            max="9999999"
+                            className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                          {hasOverride && (
+                            <button
+                              onClick={() => clearOverridePrice(pid)}
+                              className="text-red-500 text-xs px-2"
+                              title="Reset ke harga standar"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                        {/* Discount reason input */}
+                        <div className="flex items-center gap-2 mt-1">
+                          <label className="text-[10px] text-gray-500 w-16">Alasan</label>
+                          <input
+                            type="text"
+                            value={cartItem?.discount_reason ?? ""}
+                            onChange={(e) => {
+                              if (cartItem?.override_price) {
+                                setOverridePrice(pid, cartItem.override_price, e.target.value);
+                              }
+                            }}
+                            placeholder="GoFood, diskon, dll"
+                            className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
                         </div>
                       </div>
                     );
@@ -492,8 +589,6 @@ export default function PosPage() {
                     </button>
                   ))}
                 </div>
-                <div className="mt-3">
-                </div>
               </div>
             </>
           )}
@@ -524,7 +619,7 @@ export default function PosPage() {
                 {items.map((i, n) => (
                   <div key={n} className="flex justify-between py-1">
                     <span>{i.name} × {i.qty}</span>
-                    <span>{rupiah(i.unit_price * i.qty)}</span>
+                    <span>{rupiah(getFinalPrice(i) * i.qty)}</span>
                   </div>
                 ))}
                 <div className="flex justify-between border-t mt-2 pt-3 text-base font-extrabold">
@@ -534,9 +629,55 @@ export default function PosPage() {
               <p className="text-xs text-gray-500 mt-3">
                 Metode bayar: <span className="font-semibold text-gray-800">{metode}</span>
               </p>
+
+              {/* Payment section */}
+              <div className="mt-4 space-y-3 border-t pt-4">
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Total Tagihan</label>
+                  <div className="text-xl font-bold text-gray-800">{rupiah(total)}</div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Uang Diterima</label>
+                  <input
+                    type="number"
+                    value={paidAmount}
+                    onChange={(e) => setPaidAmount(e.target.value)}
+                    min="0"
+                    max="99999999"
+                    className="w-full text-lg border border-gray-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    placeholder="Masukkan nominal"
+                  />
+                </div>
+                <div className={`p-3 rounded-lg ${discrepancy < 0 ? "bg-red-50 border border-red-200" : discrepancy > 0 ? "bg-green-50 border border-green-200" : "bg-gray-50 border border-gray-200"}`}>
+                  <div className="flex justify-between text-sm">
+                    <span>Selisih</span>
+                    <span className="font-bold">{discrepancy < 0 ? "−" : "+"}{rupiah(Math.abs(discrepancy))}</span>
+                  </div>
+                  {discrepancy < 0 && (
+                    <p className="text-xs text-red-700 mt-1">Status: <span className="font-semibold">Partial (Piutang)</span></p>
+                  )}
+                  {discrepancy === 0 && (
+                    <p className="text-xs text-green-700 mt-1">Status: <span className="font-semibold">Lunas</span></p>
+                  )}
+                  {discrepancy > 0 && (
+                    <p className="text-xs text-green-700 mt-1">Status: <span className="font-semibold">Kembalian</span></p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Catatan (opsional)</label>
+                  <input
+                    type="text"
+                    value={discrepancyNote}
+                    onChange={(e) => setDiscrepancyNote(e.target.value)}
+                    placeholder="Alasan kurang bayar, GoFood fee, dll"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
               <div className="flex gap-2 mt-5">
                 <button
-                  onClick={() => setShowResume(false)}
+                  onClick={() => { setShowResume(false); setPaidAmount(""); setDiscrepancyNote(""); }}
                   disabled={menyimpan}
                   className="flex-1 min-h-12 rounded-xl border border-gray-200 font-semibold"
                 >

@@ -43,7 +43,7 @@ export type StockCategory = 'produk' | 'consumable';
 export type StockType = 'stock' | 'non_stock';
 export type MovementType = 'in' | 'out';
 export type ReferenceType = 'pembelian' | 'transaksi' | 'adjustment' | 'retur' | 'rusak' | 'lainnya';
-export type TransaksiStatus = 'pending' | 'completed' | 'cancelled' | 'refunded';
+export type TransaksiStatus = 'pending' | 'completed' | 'partial' | 'cancelled' | 'refunded';
 export type PembelianStatus = 'ordered' | 'received' | 'cancelled';
 
 export interface CreateTransaksiItem {
@@ -55,6 +55,8 @@ export interface CreateTransaksiItem {
   type: StockType;
   qty: number;
   unitPrice: number;
+  overridePrice?: number | null;
+  discountReason?: string | null;
   subtotal?: number;
 }
 
@@ -65,9 +67,13 @@ export interface CreateTransaksiData {
   phone: string;
   address: string;
   total: number;
+  paidAmount?: number | null;
+  discrepancy?: number | null;
+  discrepancyNote?: string | null;
   photo?: string | null;
   items: CreateTransaksiItem[];
   shiftId?: number | null;
+  status?: TransaksiStatus;
 }
 
 export interface CreatePembelianItem {
@@ -180,6 +186,10 @@ export async function createTransaksi(data: CreateTransaksiData) {
     }
   }
 
+  // Determine status based on discrepancy
+  const discrepancy = data.discrepancy ?? 0;
+  const defaultStatus: TransaksiStatus = discrepancy < 0 ? 'partial' : 'completed';
+
   const result = await withDbRetry(() =>
     prisma.$transaction(async (tx) => {
     // Create transaksi
@@ -191,14 +201,20 @@ export async function createTransaksi(data: CreateTransaksiData) {
         phone: data.phone,
         address: data.address,
         total: data.total,
+        paidAmount: data.paidAmount ?? null,
+        discrepancy: data.discrepancy ?? null,
+        discrepancyNote: data.discrepancyNote ?? null,
         photo: data.photo,
-        status: 'completed',
+        status: data.status ?? defaultStatus,
         shiftId: data.shiftId,
       },
     });
 
     // Create transaksi_items + stock_movement OUT
     for (const item of data.items) {
+      const finalPrice = item.overridePrice ?? item.unitPrice;
+      const subtotal = item.subtotal ?? item.qty * finalPrice;
+
       await tx.transaksiItem.create({
         data: {
           transaksiId: transaksi.id,
@@ -208,7 +224,10 @@ export async function createTransaksi(data: CreateTransaksiData) {
           type: item.type,
           qty: item.qty,
           unitPrice: item.unitPrice,
-          subtotal: item.subtotal ?? item.qty * item.unitPrice,
+          overridePrice: item.overridePrice ?? null,
+          finalPrice,
+          discountReason: item.discountReason ?? null,
+          subtotal,
         },
       });
 
@@ -257,7 +276,7 @@ export async function createTransaksi(data: CreateTransaksiData) {
 
 /**
  * Update transaksi with automatic stock movement handling
- * Handles status changes: completed ↔ cancelled/refunded
+ * Handles status changes: completed ↔ cancelled/refunded/partial
  */
 export async function updateTransaksi(
   id: number,
@@ -277,10 +296,10 @@ export async function updateTransaksi(
   const newStatus = data.status ?? existing.status;
   const oldStatus = existing.status;
 
-  // If status changes from completed to cancelled/refunded → reverse stock movements
-  // If status changes to completed from non-completed → create stock movements
-  const shouldReverse = oldStatus === 'completed' && newStatus !== 'completed';
-  const shouldCreate = oldStatus !== 'completed' && newStatus === 'completed';
+  // If status changes from completed/partial to cancelled/refunded → reverse stock movements
+  // If status changes to completed/partial from non-completed → create stock movements
+  const shouldReverse = (oldStatus === 'completed' || oldStatus === 'partial') && newStatus !== 'completed' && newStatus !== 'partial';
+  const shouldCreate = (oldStatus !== 'completed' && oldStatus !== 'partial') && (newStatus === 'completed' || newStatus === 'partial');
 
   const result = await withDbRetry(() =>
     prisma.$transaction(async (tx) => {
@@ -289,7 +308,7 @@ export async function updateTransaksi(
       for (const item of existing.items) {
         if (item.type === 'stock' && item.stockId) {
           // Only reverse if the old status would have created movements
-          if (oldStatus === 'completed') {
+          if (oldStatus === 'completed' || oldStatus === 'partial') {
             await handleStockMovement(
               tx,
               item.stockId,
@@ -305,7 +324,7 @@ export async function updateTransaksi(
       }
     }
 
-    // Reverse old stock movements if status changes from completed to cancelled/refunded
+    // Reverse old stock movements if status changes from completed/partial to cancelled/refunded
     if (shouldReverse) {
       for (const item of existing.items) {
         if (item.type === 'stock' && item.stockId) {
@@ -316,7 +335,7 @@ export async function updateTransaksi(
             item.qty,
             'transaksi',
             existing.id,
-            'Reversal: status changed from completed',
+            'Reversal: status changed from completed/partial',
             item.unitPrice
           );
         }
@@ -333,6 +352,9 @@ export async function updateTransaksi(
         phone: data.phone,
         address: data.address,
         total: data.total,
+        paidAmount: data.paidAmount ?? null,
+        discrepancy: data.discrepancy ?? null,
+        discrepancyNote: data.discrepancyNote ?? null,
         photo: data.photo,
         status: data.status,
         updatedAt: new Date(),
@@ -346,6 +368,9 @@ export async function updateTransaksi(
 
       // Create new items
       for (const item of data.items) {
+        const finalPrice = item.overridePrice ?? item.unitPrice;
+        const subtotal = item.subtotal ?? item.qty * finalPrice;
+
         await tx.transaksiItem.create({
           data: {
             transaksiId: id,
@@ -355,12 +380,15 @@ export async function updateTransaksi(
             type: item.type,
             qty: item.qty,
             unitPrice: item.unitPrice,
-            subtotal: item.subtotal ?? item.qty * item.unitPrice,
+            overridePrice: item.overridePrice ?? null,
+            finalPrice,
+            discountReason: item.discountReason ?? null,
+            subtotal,
           },
         });
 
-        // Create new stock movements if status is completed
-        if (newStatus === 'completed' && item.type === 'stock') {
+        // Create new stock movements if status is completed/partial
+        if ((newStatus === 'completed' || newStatus === 'partial') && item.type === 'stock') {
           if (item.stockComponents && item.stockComponents.length > 0) {
             // Create stock movement for each component
             for (const comp of item.stockComponents) {
@@ -391,7 +419,7 @@ export async function updateTransaksi(
         }
       }
     } else if (shouldCreate) {
-      // Status changed to completed, create stock movements for existing items
+      // Status changed to completed/partial, create stock movements for existing items
       // Existing items only have stockId, use that
       for (const item of existing.items) {
         if (item.type === 'stock' && item.stockId) {
