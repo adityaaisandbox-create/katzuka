@@ -30,6 +30,16 @@ export function formatJakartaDate(date: Date): string {
 }
 
 /**
+ * Format a datetime string (YYYY-MM-DD HH:mm:ss or ISO) as HH:mm in Jakarta timezone
+ */
+export function formatJakartaTime(datetimeStr: string): string {
+  if (!datetimeStr) return '-';
+  const date = new Date(datetimeStr);
+  const jakartaTime = new Date(date.getTime() + JAKARTA_OFFSET);
+  return jakartaTime.toISOString().split('T')[1].substring(0, 5); // HH:mm
+}
+
+/**
  * Parse a YYYY-MM-DD string as Jakarta date and return UTC Date
  */
 export function parseJakartaDate(dateStr: string): Date {

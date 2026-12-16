@@ -5,7 +5,7 @@ import Table from "@/components/Table";
 import DateRangePicker from "@/components/DateRangePicker";
 import { useState, useEffect, useMemo } from "react";
 import { usePenjualan, type Penjualan, type PenjualanItem } from "@/hooks/usePenjualan";
-import { getJakartaToday } from "@/lib/timezone";
+import { getJakartaToday, formatJakartaTime } from "@/lib/timezone";
 import HamburgerMenu from "@/components/HamburgerMenu";
 
 const columns = [
@@ -130,7 +130,7 @@ export default function TransaksiPage() {
         columns={columns}
         renderRow={(item: Penjualan) => (
           <tr key={item.id} className="border-t border-gray-100 hover:bg-gray-50">
-            <td className="p-2">{item.waktu}</td>
+            <td className="p-2">{formatJakartaTime(item.waktu)}</td>
             <td className="p-2">{item.customer}</td>
             <td className="p-2">{item.items.map((i) => `${i.name} (${i.qty})`).join(", ")}</td>
             <td className="p-2">

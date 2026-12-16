@@ -6,6 +6,7 @@ import HamburgerMenu from "@/components/HamburgerMenu";
 import { useState, useMemo } from "react";
 import { useStock, type Stock } from "@/hooks/useStock";
 import { useStockMovement, type StockMovement } from "@/hooks/useStockMovement";
+import { formatJakartaTime } from "@/lib/timezone";
 
 const movementColumns = [
   { header: "Waktu", accessor: "waktu" },
@@ -223,7 +224,7 @@ export default function StockListPage() {
                 key={item.id}
                 className="border-t border-gray-100 hover:bg-gray-50"
               >
-                <td className="p-2 text-sm">{item.waktu}</td>
+                <td className="p-2 text-sm">{formatJakartaTime(item.waktu)}</td>
                 <td className="p-2">
                   <span className={`px-2 py-1 text-xs rounded-full ${typeColor} font-medium`}>
                     {typeLabel}

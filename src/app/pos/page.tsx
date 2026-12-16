@@ -344,8 +344,8 @@ export default function PosPage() {
           >
             Transaksi Baru
           </button>
-          <Link href="/list/penjualan" className="block text-center text-sm text-indigo-700 mt-4">
-            Lihat di Data Penjualan
+          <Link href="/transaksi" className="block text-center text-sm text-indigo-700 mt-4">
+            Lihat Data Transaksi
           </Link>
         </div>
       </main>
