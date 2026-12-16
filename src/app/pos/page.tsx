@@ -534,8 +534,8 @@ export default function PosPage() {
                             )}
                           </div>
                         )}
-                        {/* Discount reason input - show when expanded */}
-                        {expandedOverride[pid] && (
+                        {/* Discount reason input - only show when expanded and has override */}
+                        {expandedOverride[pid] && hasOverride && (
                           <div className="flex items-center gap-2 mt-1">
                             <label className="text-[10px] text-gray-500 w-16">Alasan</label>
                             <input
@@ -548,12 +548,11 @@ export default function PosPage() {
                               }}
                               placeholder="GoFood, diskon, dll"
                               className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                              disabled={!hasOverride}
                             />
-                            {!hasOverride && (
-                              <span className="text-[10px] text-gray-400">Isi harga dulu</span>
-                            )}
                           </div>
+                        )}
+                        {expandedOverride[pid] && !hasOverride && (
+                          <p className="text-xs text-gray-400 ml-16 mt-1">Isi harga untuk override, kosongkan untuk reset</p>
                         )}
                       </div>
                     );
