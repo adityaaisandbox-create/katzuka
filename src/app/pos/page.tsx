@@ -121,6 +121,9 @@ export default function PosPage() {
     invoiceId: string; total: number; metode: Metode; items: ItemTransaksi[];
   } | null>(null);
 
+  // Track which items have override price section expanded
+  const [expandedOverride, setExpandedOverride] = useState<Record<string, boolean>>({});
+
   // Resume modal state
   const [paidAmount, setPaidAmount] = useState<string>("");
   const [discrepancyNote, setDiscrepancyNote] = useState<string>("");
@@ -479,8 +482,8 @@ export default function PosPage() {
                           <div className="flex-1">
                             <p className="text-sm font-medium">{i.name}</p>
                             <p className="text-xs text-gray-500">
-                              {hasOverride 
-                                ? `Harga: ${rupiah(finalPrice)} (diskon: ${rupiah(i.unit_price - finalPrice)})` 
+                              {hasOverride
+                                ? `Harga: ${rupiah(finalPrice)} (diskon: ${rupiah(i.unit_price - finalPrice)})`
                                 : `Harga: ${rupiah(i.unit_price)}`}
                             </p>
                           </div>
@@ -490,52 +493,67 @@ export default function PosPage() {
                             <span className="text-sm font-bold w-6 text-center">{i.qty}</span>
                             <button onClick={() => tambah(pid)}
                               className="w-7 h-7 rounded-lg border border-gray-200 bg-gray-50 font-bold text-sm">+</button>
+                            {/* Toggle override price button */}
+                            <button
+                              onClick={() => setExpandedOverride((prev) => ({ ...prev, [pid]: !prev[pid] }))}
+                              className={`w-7 h-7 rounded-lg border border-gray-200 bg-gray-50 font-bold text-xs flex items-center justify-center ${expandedOverride[pid] ? 'bg-indigo-100 border-indigo-300 text-indigo-700' : 'text-gray-500'}`}
+                              title="Atur Harga"
+                            >
+                              ₱
+                            </button>
                           </div>
                         </div>
-                        {/* Override price input */}
-                        <div className="flex items-center gap-2">
-                          <label className="text-[10px] text-gray-500 w-16">Harga</label>
-                          <input
-                            type="number"
-                            value={cartItem?.override_price ?? ""}
-                            onChange={(e) => {
-                              const val = parseInt(e.target.value) || 0;
-                              if (val > 0 && val !== i.unit_price) {
-                                setOverridePrice(pid, val, "Manual");
-                              } else if (val === 0 || val === i.unit_price) {
-                                clearOverridePrice(pid);
-                              }
-                            }}
-                            placeholder={String(i.unit_price)}
-                            min="0"
-                            max="9999999"
-                            className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                          />
-                          {hasOverride && (
-                            <button
-                              onClick={() => clearOverridePrice(pid)}
-                              className="text-red-500 text-xs px-2"
-                              title="Reset ke harga standar"
-                            >
-                              Reset
-                            </button>
-                          )}
-                        </div>
-                        {/* Discount reason input */}
-                        <div className="flex items-center gap-2 mt-1">
-                          <label className="text-[10px] text-gray-500 w-16">Alasan</label>
-                          <input
-                            type="text"
-                            value={cartItem?.discount_reason ?? ""}
-                            onChange={(e) => {
-                              if (cartItem?.override_price) {
-                                setOverridePrice(pid, cartItem.override_price, e.target.value);
-                              }
-                            }}
-                            placeholder="GoFood, diskon, dll"
-                            className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                          />
-                        </div>
+                        {/* Override price input - only show when expanded */}
+                        {expandedOverride[pid] && (
+                          <div className="flex items-center gap-2">
+                            <label className="text-[10px] text-gray-500 w-16">Harga</label>
+                            <input
+                              type="number"
+                              value={cartItem?.override_price ?? ""}
+                              onChange={(e) => {
+                                const val = parseInt(e.target.value) || 0;
+                                if (val > 0 && val !== i.unit_price) {
+                                  setOverridePrice(pid, val, "Manual");
+                                } else if (val === 0 || val === i.unit_price) {
+                                  clearOverridePrice(pid);
+                                }
+                              }}
+                              placeholder={String(i.unit_price)}
+                              min="0"
+                              max="9999999"
+                              className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            />
+                            {hasOverride && (
+                              <button
+                                onClick={() => clearOverridePrice(pid)}
+                                className="text-red-500 text-xs px-2"
+                                title="Reset ke harga standar"
+                              >
+                                Reset
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {/* Discount reason input - only show when expanded and has override */}
+                        {expandedOverride[pid] && hasOverride && (
+                          <div className="flex items-center gap-2 mt-1">
+                            <label className="text-[10px] text-gray-500 w-16">Alasan</label>
+                            <input
+                              type="text"
+                              value={cartItem?.discount_reason ?? ""}
+                              onChange={(e) => {
+                                if (cartItem?.override_price) {
+                                  setOverridePrice(pid, cartItem.override_price, e.target.value);
+                                }
+                              }}
+                              placeholder="GoFood, diskon, dll"
+                              className="flex-1 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            />
+                          </div>
+                        )}
+                        {expandedOverride[pid] && !hasOverride && (
+                          <p className="text-xs text-gray-400 ml-16 mt-1">Isi harga untuk override, kosongkan untuk reset</p>
+                        )}
                       </div>
                     );
                   })
