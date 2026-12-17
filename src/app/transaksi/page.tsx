@@ -10,11 +10,9 @@ import HamburgerMenu from "@/components/HamburgerMenu";
 
 const columns = [
   { header: "Waktu", accessor: "waktu" },
-  { header: "Customer", accessor: "customer" },
   { header: "Produk", accessor: "products" },
   { header: "Payment", accessor: "payment_method" },
   { header: "Total", accessor: "total" },
-  { header: "Status", accessor: "status" },
 ];
 
 export default function TransaksiPage() {
@@ -132,7 +130,6 @@ export default function TransaksiPage() {
         renderRow={(item: Penjualan) => (
           <tr key={item.id} className="border-t border-gray-100 hover:bg-gray-50">
             <td className="p-2">{formatJakartaTime(item.waktu)}</td>
-            <td className="p-2">{item.customer}</td>
             <td className="p-2">{item.items.map((i) => `${i.name} (${i.qty})`).join(", ")}</td>
             <td className="p-2">
               <span className="px-2 py-1 text-xs rounded-full bg-lamaSky/20 text-lamaSky font-medium">
@@ -140,15 +137,6 @@ export default function TransaksiPage() {
               </span>
             </td>
             <td className="p-2 text-right">Rp {item.total.toLocaleString()}</td>
-            <td className="p-2">
-              <span className={`px-2 py-1 text-xs rounded-full ${
-                item.status === "completed" ? "bg-green-100 text-green-700" :
-                item.status === "cancelled" ? "bg-red-100 text-red-700" :
-                "bg-yellow-100 text-yellow-700"
-              }`}>
-                {item.status}
-              </span>
-            </td>
           </tr>
         )}
         data={paginatedData}
