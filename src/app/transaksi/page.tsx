@@ -5,7 +5,7 @@ import Table from "@/components/Table";
 import DateRangePicker from "@/components/DateRangePicker";
 import { useState, useEffect, useMemo } from "react";
 import { usePenjualan, type Penjualan, type PenjualanItem } from "@/hooks/usePenjualan";
-import { getJakartaToday, formatJakartaTime } from "@/lib/timezone";
+import { getJakartaRange, formatJakartaTime } from "@/lib/timezone";
 import HamburgerMenu from "@/components/HamburgerMenu";
 
 const columns = [
@@ -19,8 +19,9 @@ const columns = [
 
 export default function TransaksiPage() {
   const { data: penjualanData, loading, error, refresh } = usePenjualan(30000, 'all');
-  const [startDate, setStartDate] = useState(() => getJakartaToday());
-  const [endDate, setEndDate] = useState(() => getJakartaToday());
+  const defaultRange = useMemo(() => getJakartaRange(1), []);
+  const [startDate, setStartDate] = useState(defaultRange.start);
+  const [endDate, setEndDate] = useState(defaultRange.end);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(20);
 
