@@ -122,14 +122,32 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Maksimal 3 shift per hari' }, { status: 400 });
       }
 
-      const newShift = await prisma.shift.create({
-        data: {
-          shiftDate: today,
-          shiftNumber: nextShiftNumber,
-          openedAt: nowWib,
-          openedBy: opened_by || 'admin',
-          status: 'open',
-        },
+      // Capture current stock quantities as initial_qty for this shift
+      const currentStock = await prisma.stock.findMany({
+        where: { isActive: true },
+        select: { id: true, currentQty: true },
+      });
+
+      const newShift = await prisma.$transaction(async (tx) => {
+        const shift = await tx.shift.create({
+          data: {
+            shiftDate: today,
+            shiftNumber: nextShiftNumber,
+            openedAt: nowWib,
+            openedBy: opened_by || 'admin',
+            status: 'open',
+          },
+        });
+
+        // Update initial_qty for all active stocks to current quantity at shift open
+        for (const s of currentStock) {
+          await tx.stock.update({
+            where: { id: s.id },
+            data: { initialQty: s.currentQty },
+          });
+        }
+
+        return shift;
       });
 
       return NextResponse.json(
