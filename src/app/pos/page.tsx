@@ -126,7 +126,6 @@ export default function PosPage() {
 
   // Resume modal state
   const [paidAmount, setPaidAmount] = useState<string>("");
-  const [discrepancyNote, setDiscrepancyNote] = useState<string>("");
 
   const muatData = useCallback(async () => {
     setLoading(true);
@@ -321,7 +320,6 @@ export default function PosPage() {
         total: finalTotal,
         paid_amount: finalPaid,
         discrepancy: finalDiscrepancy,
-        discrepancy_note: discrepancyNote || (finalDiscrepancy < 0 ? `Kurang bayar: ${rupiah(Math.abs(finalDiscrepancy))}` : undefined),
         photo: null,
         items: items.map(i => ({
           ...i,
@@ -344,7 +342,6 @@ export default function PosPage() {
       setTambahan({});
       setShowResume(false);
       setPaidAmount("");
-      setDiscrepancyNote("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menyimpan transaksi");
       setShowResume(false);
@@ -703,21 +700,11 @@ export default function PosPage() {
                     <p className="text-xs text-green-700 mt-1">Status: <span className="font-semibold">Kembalian</span></p>
                   )}
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Catatan (opsional)</label>
-                  <input
-                    type="text"
-                    value={discrepancyNote}
-                    onChange={(e) => setDiscrepancyNote(e.target.value)}
-                    placeholder="Alasan kurang bayar, GoFood fee, dll"
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
               </div>
 
               <div className="flex gap-2 mt-5">
                 <button
-                  onClick={() => { setShowResume(false); setPaidAmount(""); setDiscrepancyNote(""); }}
+                  onClick={() => { setShowResume(false); setPaidAmount(""); }}
                   disabled={menyimpan}
                   className="flex-1 min-h-12 rounded-xl border border-gray-200 font-semibold"
                 >
