@@ -294,7 +294,6 @@ export default function PosPage() {
     if (!items.length) { setError("Minimal 1 produk harus dipilih"); return; }
     setError(null);
     setPaidAmount(String(total));
-    setDiscrepancyNote("");
     setShowResume(true);
   };
 
