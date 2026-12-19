@@ -444,24 +444,46 @@ export default function PosPage() {
                 Pilih produk
               </p>
               <div className="grid grid-cols-2 gap-2">
-                {produk.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => tambah(p.id)}
-                    className="border border-gray-200 rounded-xl p-3 text-left min-h-20 active:scale-[.98] relative"
-                  >
-                    {p.type === "stock" && p.current_qty > 0 && (
-                      <span className="absolute top-2 right-2 w-6 h-5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-bold flex items-center justify-center">
-                        {p.current_qty}
+                {produk.map((p) => {
+                  // Determine group from product name (first word)
+                  const group = p.nama.split(" ")[0].toLowerCase();
+                  const groupColors: Record<string, string> = {
+                    dimsum: "bg-pink-50 border-pink-200",
+                    donat: "bg-amber-50 border-amber-200",
+                    nasi: "bg-emerald-50 border-emerald-200",
+                    rice: "bg-sky-50 border-sky-200",
+                    tim: "bg-emerald-50 border-emerald-200",
+                  };
+                  const cardClass = groupColors[group] || "bg-white border-gray-200";
+                  const badgeClass: Record<string, string> = {
+                    dimsum: "bg-pink-100 text-pink-800",
+                    donat: "bg-amber-100 text-amber-800",
+                    nasi: "bg-emerald-100 text-emerald-800",
+                    rice: "bg-sky-100 text-sky-800",
+                    tim: "bg-emerald-100 text-emerald-800",
+                  };
+                  const badgeBg = badgeClass[group] || "bg-indigo-100 text-indigo-800";
+
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => tambah(p.id)}
+                      className={`border rounded-xl p-3 text-left min-h-20 active:scale-[.98] relative ${cardClass}`}
+                    >
+                      {p.type === "stock" && p.current_qty > 0 && (
+                        <span className={`absolute top-2 right-2 w-6 h-5 rounded text-[10px] font-bold flex items-center justify-center ${badgeBg}`}>
+                          {p.current_qty}
+                        </span>
+                      )}
+                      <span className="block text-sm font-semibold leading-tight">{p.nama}</span>
+                      <span className="block text-sm font-bold text-indigo-700 mt-1">
+                        {rupiah(p.harga)}
                       </span>
-                    )}
-                    <span className="block text-sm font-semibold leading-tight">{p.nama}</span>
-                    <span className="block text-sm font-bold text-indigo-700 mt-1">
-                      {rupiah(p.harga)}
-                    </span>
-                    <span className="block text-[11px] text-gray-500">{p.isi}</span>
-                  </button>
-                ))}
+                      <span className="block text-[11px] text-gray-500">{p.isi}</span>
+                      <span className="absolute bottom-2 right-2 text-[10px] font-medium text-gray-400 capitalize">{group}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="mt-5 border border-gray-200 rounded-xl p-3">
